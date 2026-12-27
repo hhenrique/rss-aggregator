@@ -1,0 +1,12 @@
+{{define "settings"}}
+<h1>Settings</h1>
+<nav class="seg" aria-label="Settings">
+<a href="/feeds" {{if eq .Page "feeds"}}aria-current="page"{{end}}>Feeds</a>
+<a href="/rules" {{if eq .Page "rules"}}aria-current="page"{{end}}>Rules</a>
+</nav>
+{{end}}
+
+{{define "logout"}}
+{{if .CanLogOut}}<h2>Account</h2>
+<form method="post" action="/logout"><button>Log out</button></form>{{end}}
+{{end}}

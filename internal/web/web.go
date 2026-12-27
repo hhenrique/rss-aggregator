@@ -29,19 +29,21 @@ var files embed.FS
 
 var pages = func() map[string]*template.Template {
 	funcs := template.FuncMap{
-		"ago":        ago,
-		"words":      words,
-		"content":    func(it store.Item) template.HTML { return cleanContent(it.Content, it.URL) },
-		"inc":        func(n int) int { return n + 1 },
-		"sources":    sources,
-		"anyUnread":  anyUnread,
-		"anySaved":   anySaved,
-		"shorten":    shorten,
-		"fieldLabel": func(field string) string { return cmp.Or(fieldLabels[field], field) },
+		"ago":           ago,
+		"words":         words,
+		"content":       func(it store.Item) template.HTML { return cleanContent(it.Content, it.URL) },
+		"inc":           func(n int) int { return n + 1 },
+		"sources":       sources,
+		"anyUnread":     anyUnread,
+		"anySaved":      anySaved,
+		"scriptVersion": func() string { return scriptVersion },
+		"id":            func(n int64) string { return strconv.FormatInt(n, 10) },
+		"shorten":       shorten,
+		"fieldLabel":    func(field string) string { return cmp.Or(fieldLabels[field], field) },
 	}
 	out := map[string]*template.Template{}
 	for _, name := range []string{"items", "hidden", "feeds", "rules", "login"} {
-		out[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/story.html", "templates/"+name+".html"))
+		out[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/story.html", "templates/settings.html", "templates/"+name+".html"))
 	}
 	return out
 }()
@@ -69,6 +71,15 @@ func shorten(s string) string {
 	}
 	return s
 }
+
+// scriptVersion makes browsers load a new app.js right after an update.
+var scriptVersion = func() string {
+	body, err := files.ReadFile("static/app.js")
+	if err != nil {
+		panic(err) // it is embedded
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(body))[:12]
+}()
 
 const (
 	pageSize  = 50
@@ -104,6 +115,9 @@ func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
 	mux.HandleFunc("GET /feeds", srv.feeds)
 	mux.HandleFunc("POST /feeds", srv.addFeed)
 	mux.HandleFunc("POST /feeds/{id}/delete", srv.deleteFeed)
+	mux.HandleFunc("GET /feeds/{id}/icon", srv.icon)
+	mux.HandleFunc("POST /feeds/{id}/label", srv.setLabel)
+	mux.HandleFunc("POST /feeds/{id}/move", srv.moveFeed)
 	mux.HandleFunc("POST /refresh", srv.refresh)
 	mux.HandleFunc("POST /opml", srv.importOPML)
 	mux.HandleFunc("GET /opml", srv.exportOPML)
@@ -130,12 +144,24 @@ func secure(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "private, no-cache")
+		if r.Method == http.MethodGet && r.URL.Query().Has("v") { // the address changes with the content
+			h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func render(w http.ResponseWriter, status int, page string, data map[string]any) {
+func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page string, data map[string]any) {
 	data["Page"] = page
+	if page != "login" {
+		bar, err := s.bar(r)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		data["Bar"] = bar
+		data["CanLogOut"] = s.password != ""
+	}
 	execute(w, status, pages[page], "layout.html", data)
 }
 
@@ -187,7 +213,7 @@ func (s *server) feedsPage(w http.ResponseWriter, r *http.Request, status int, p
 	for _, f := range feeds {
 		names[f.Name()]++
 	}
-	render(w, status, "feeds", map[string]any{"Feeds": feeds, "Names": names, "Problem": problem, "Input": input, "CanLogOut": s.password != ""})
+	s.render(w, r, status, "feeds", map[string]any{"Names": names, "Problem": problem, "Input": input, "Open": r.FormValue("open")})
 }
 
 func (s *server) addFeed(w http.ResponseWriter, r *http.Request) {
@@ -252,7 +278,7 @@ func (s *server) rulesPage(w http.ResponseWriter, r *http.Request, status int, p
 		fail(w, err)
 		return
 	}
-	render(w, status, "rules", map[string]any{
+	s.render(w, r, status, "rules", map[string]any{
 		"Rules": rules, "Feeds": feeds, "Problem": problem, "Form": form,
 		"Fields": filter.Fields, "SportsWords": sportsWords,
 		"HasSports": slices.ContainsFunc(rules, func(r filter.Rule) bool { return r.Pattern == sportsWords }),

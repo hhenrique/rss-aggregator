@@ -82,6 +82,13 @@ var migrations = []string{
 	`ALTER TABLE items ADD COLUMN story INTEGER NOT NULL DEFAULT 0; -- 0: not grouped yet
 	 CREATE INDEX items_story ON items(story);`,
 	`DROP TABLE IF EXISTS settings; -- held the token of the former private feed link`,
+	`ALTER TABLE feeds ADD COLUMN label TEXT NOT NULL DEFAULT ''; -- short name chosen by the user
+	 ALTER TABLE feeds ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE feeds ADD COLUMN icon BLOB;
+	 ALTER TABLE feeds ADD COLUMN icon_type TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE feeds ADD COLUMN icon_version INTEGER NOT NULL DEFAULT 0; -- 0: no icon
+	 ALTER TABLE feeds ADD COLUMN next_icon INTEGER NOT NULL DEFAULT 0;
+	 UPDATE feeds SET position = id;`,
 }
 
 const (
@@ -102,8 +109,11 @@ type Feed struct {
 	LastSuccess  time.Time
 	Error        string
 	ErrorCount   int
+	Label        string // short name, if the user chose one
+	IconVersion  int64  // 0 if there is no icon
 	Kept         int
 	Hidden       int
+	Unread       int
 }
 
 // Name is the feed's title, or its URL until the first successful fetch.
@@ -245,7 +255,8 @@ func fromUnix(n int64) time.Time {
 
 func (s *Store) AddFeed(ctx context.Context, feedURL, title string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO feeds (url, title) VALUES (?, ?) ON CONFLICT (url) DO NOTHING`, feedURL, title)
+		res, err := tx.ExecContext(ctx, `INSERT INTO feeds (url, title, position)
+			VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM feeds)) ON CONFLICT (url) DO NOTHING`, feedURL, title)
 		if err != nil {
 			return err
 		}
@@ -269,16 +280,19 @@ func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
 	})
 }
 
+const feedColumns = `SELECT f.id, f.url, f.title, f.site_url, f.etag, f.last_modified, f.last_success, f.error, f.error_count,
+	f.label, f.icon_version`
+
+// Feeds lists all feeds in the order of the bar.
 func (s *Store) Feeds(ctx context.Context) ([]Feed, error) {
-	return s.feeds(ctx, `SELECT f.id, f.url, f.title, f.site_url, f.etag, f.last_modified, f.last_success, f.error, f.error_count,
-		COUNT(CASE WHEN i.status = 'kept' THEN 1 END), COUNT(CASE WHEN i.status <> 'kept' THEN 1 END)
+	return s.feeds(ctx, feedColumns+`, COUNT(CASE WHEN i.status = 'kept' THEN 1 END), COUNT(CASE WHEN i.status <> 'kept' THEN 1 END),
+		COUNT(CASE WHEN i.status = 'kept' AND i.read_at = 0 THEN 1 END)
 		FROM feeds f LEFT JOIN items i ON i.feed_id = f.id
-		GROUP BY f.id ORDER BY f.title COLLATE NOCASE, f.url`)
+		GROUP BY f.id ORDER BY f.position, f.id`)
 }
 
 func (s *Store) DueFeeds(ctx context.Context, now time.Time) ([]Feed, error) {
-	return s.feeds(ctx, `SELECT id, url, title, site_url, etag, last_modified, last_success, error, error_count, 0, 0
-		FROM feeds WHERE next_fetch <= ? ORDER BY next_fetch`, now.Unix())
+	return s.feeds(ctx, feedColumns+`, 0, 0, 0 FROM feeds f WHERE f.next_fetch <= ? ORDER BY f.next_fetch`, now.Unix())
 }
 
 func (s *Store) feeds(ctx context.Context, query string, args ...any) ([]Feed, error) {
@@ -292,7 +306,7 @@ func (s *Store) feeds(ctx context.Context, query string, args ...any) ([]Feed, e
 		var f Feed
 		var success int64
 		if err := rows.Scan(&f.ID, &f.URL, &f.Title, &f.SiteURL, &f.ETag, &f.LastModified, &success,
-			&f.Error, &f.ErrorCount, &f.Kept, &f.Hidden); err != nil {
+			&f.Error, &f.ErrorCount, &f.Label, &f.IconVersion, &f.Kept, &f.Hidden, &f.Unread); err != nil {
 			return nil, err
 		}
 		f.LastSuccess = fromUnix(success)

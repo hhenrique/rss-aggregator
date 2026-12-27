@@ -1,5 +1,5 @@
 {{define "main"}}
-<h1>Rules</h1>
+{{template "settings" .}}
 <form class="card pad stack" method="post" action="/rules">
 {{with .Problem}}<div class="bad" role="alert">{{.}}</div>{{end}}
 <label>Hide items about
@@ -56,4 +56,5 @@
 {{end}}
 </div>
 {{end}}
+{{template "logout" .}}
 {{end}}

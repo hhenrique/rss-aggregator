@@ -226,6 +226,7 @@ func (p *Poller) Run(ctx context.Context) {
 		if err := p.store.GroupStories(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("grouping stories", "error", err)
 		}
+		p.updateIcons(ctx)
 		select {
 		case <-ctx.Done():
 			return

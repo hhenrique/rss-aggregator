@@ -33,10 +33,21 @@ a { color: var(--accent); }
 .bad { color: var(--bad); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.bar { position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.bar a { flex: 1 1 0; max-width: 9rem; display: grid; justify-items: center; gap: 2px; padding: .5rem 0 .4rem; color: var(--muted); text-decoration: none; font-size: .8rem; }
+.bar { position: fixed; z-index: 1; inset: auto 0 0; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-user-select: none; user-select: none; }
+.bar::-webkit-scrollbar { display: none; }
+/* Four and a half icons fit on a phone: the half one shows that there are more. */
+.bar a { position: relative; flex: 0 0 min(100% / 4.5, 6.5rem); display: grid; justify-items: center; align-content: start; gap: 4px; padding: .5rem .25rem .4rem; color: var(--muted); text-decoration: none; font-size: .8rem; -webkit-touch-callout: none; }
+.bar a:first-child { margin-left: auto; }
+.bar a:last-child { margin-right: auto; }
+.bar a > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar a[aria-current] { color: var(--accent); font-weight: 600; }
+.bar a[aria-current]::before { content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+.bar a.new::after { content: ""; position: absolute; top: .3rem; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-sizing: content-box; margin: -2px; }
 .bar svg, .tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar svg { width: 28px; height: 28px; }
+.bar img, .tile { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+.bar img { background: #fff; }
+.tile { display: grid; place-items: center; background: hsl(var(--hue) 45% 38%); color: #fff; font-size: 1rem; }
 
 .card { background: var(--card); border-radius: 14px; overflow: clip; margin: 0; padding: 0; list-style: none; }
 .card:not(.pad) > * + * { border-top: 1px solid var(--line); }
@@ -47,7 +58,7 @@ a.row:active, summary:active { background: var(--fill); }
 .row .muted { display: block; margin-top: .25rem; }
 
 .seg { display: flex; background: var(--fill); border-radius: 12px; padding: 3px; }
-.seg a { flex: 1 1 auto; text-align: center; padding: .4rem .25rem; min-height: 44px; border-radius: 9px; color: inherit; text-decoration: none; font-size: .9rem; line-height: 1.15; }
+.seg a { flex: 1 1 auto; display: grid; align-content: center; text-align: center; padding: .4rem .25rem; min-height: 44px; border-radius: 9px; color: inherit; text-decoration: none; font-size: .9rem; line-height: 1.15; }
 .seg a span { display: block; font-size: .8rem; color: var(--muted); }
 .seg a[aria-current] { background: var(--card); font-weight: 600; }
 
@@ -112,12 +123,18 @@ h1.small { font-size: 1.1rem; }
 </style>
 </head>
 <body>
-{{if ne .Page "login"}}<nav class="bar">
-<a href="/" {{if eq .Page "items"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Reader</a>
-<a href="/feeds" {{if eq .Page "feeds"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01"/></svg>Feeds</a>
-<a href="/rules" {{if or (eq .Page "rules") (eq .Page "hidden")}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></svg>Rules</a>
-</nav>{{end}}
+{{if ne .Page "login"}}
+<nav class="bar" aria-label="Feeds and settings">
+<a href="/" {{if and (eq .Page "items") (not .Query.FeedID)}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Reader</span></a>
+{{range .Bar}}
+<a href="/?feed={{.ID}}" title="{{.Name}}" data-feed="{{.ID}}" class="{{if .Unread}}new{{end}}" {{if and (eq $.Page "items") (eq .ID $.Query.FeedID)}}aria-current="page"{{end}}>
+{{if .IconVersion}}<img src="/feeds/{{.ID}}/icon?v={{.IconVersion}}" alt="" width="28" height="28">{{else}}<b class="tile" style="--hue: {{.Hue}}" aria-hidden="true">{{.Initial}}</b>{{end}}
+<span>{{.Short}}</span></a>
+{{end}}
+<a href="/feeds" {{if ne .Page "items"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/></svg><span>Settings</span></a>
+</nav>
+{{end}}
 <main>{{template "main" .}}</main>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{scriptVersion}}"></script>
 </body>
 </html>

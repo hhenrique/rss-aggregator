@@ -471,3 +471,74 @@ func TestStories(t *testing.T) {
 	}
 	check("split", 2, 2, 3)
 }
+
+func TestShortNames(t *testing.T) {
+	feeds := []store.Feed{{Title: "CBC | Top Stories News"}, {Title: "CBC | World News"}, {Title: "NYT > Top Stories"},
+		{Title: "Science & technology", Label: "Economist"}, {Title: "Plain"}}
+	want := []string{"Top Stories News", "World News", "NYT", "Economist", "Plain"}
+	if got := shortNames(feeds); !slices.Equal(got, want) {
+		t.Errorf("shortNames = %q, want %q", got, want)
+	}
+}
+
+func TestBar(t *testing.T) {
+	s, p := setup(t)
+	h := Handler(s, p, "")
+	do := func(method, target string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))
+		return w
+	}
+	order := func() string {
+		t.Helper()
+		feeds, err := s.Feeds(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out string
+		for _, f := range feeds {
+			out += f.Title
+		}
+		return out
+	}
+	for _, name := range []string{"A", "B", "C"} {
+		if err := s.AddFeed(t.Context(), "https://example.com/"+name, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	do("POST", "/feeds/3/move?to=earlier")
+	do("POST", "/feeds/1/move?to=earlier") // already first
+	if got := order(); got != "ACB" {
+		t.Errorf("order = %s", got)
+	}
+	if w := do("POST", "/feeds/2/label?label=+Bee+"); w.Code != http.StatusSeeOther || !strings.Contains(do("GET", "/").Body.String(), "<span>Bee</span>") {
+		t.Error("the short name is not in the bar")
+	}
+
+	now := time.Now()
+	if err := s.SaveFetched(t.Context(), 1, store.Fetched{Title: "A", Items: []store.Item{{GUID: "1", Title: "x"}}}, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(do("GET", "/").Body.String(), `class="new"`); got != 1 {
+		t.Errorf("%d feeds with a dot, want 1", got)
+	}
+	if got := do("GET", "/items/1").Header().Values("X-Unread-Feeds"); !slices.Equal(got, []string{""}) {
+		t.Errorf("unread feeds after reading = %q", got)
+	}
+	if got := do("POST", "/items/1/unread").Header().Get("X-Unread-Feeds"); got != "1" {
+		t.Errorf("unread feeds after marking unread = %q", got)
+	}
+
+	if w := do("GET", "/feeds/1/icon"); w.Code != http.StatusNotFound {
+		t.Errorf("missing icon: %d", w.Code)
+	}
+	if err := s.SaveIcon(t.Context(), 1, []byte("icon"), "image/png", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveIcon(t.Context(), 1, nil, "", now); err != nil { // a failed refresh keeps it
+		t.Fatal(err)
+	}
+	if w := do("GET", "/feeds/1/icon?v=1"); w.Body.String() != "icon" || w.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("icon: %d %q", w.Code, w.Body)
+	}
+}

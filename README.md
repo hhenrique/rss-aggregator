@@ -3,9 +3,9 @@ q# RSS aggregator
 Self-hosted RSS reader that filters out topics you don't care about, removes duplicates, and groups coverage of the
 same story across feeds.
 
-| One row per story | Stories open in the list | See what was hidden, and why | Dark mode |
-|---|---|---|---|
-| ![List of unread stories, the first one combining three articles](docs/reader.png) | ![A story opened between other stories in the list, with coverage from other outlets](docs/expanded.png) | ![Filtered articles, each with the reason it was hidden](docs/hidden.png) | ![The same list in dark mode](docs/dark.png) |
+| One row per story | Stories open in the list | See what was hidden, and why | Settings | Dark mode |
+|---|---|---|---|---|
+| ![List of unread stories, the first one combining three articles](docs/reader.png) | ![A story opened between other stories in the list, with coverage from other outlets](docs/expanded.png) | ![Filtered articles, each with the reason it was hidden](docs/hidden.png) | ![Settings of a feed: short name, order and unsubscribing](docs/settings.png) | ![The same list in dark mode](docs/dark.png) |
 
 <sub>The feeds and articles shown are made up.</sub>
 
@@ -15,8 +15,9 @@ same story across feeds.
   sections such as `/sport/` by default, so an article that mentions football in passing stays.
 - **De-duplication** of the same article across feeds.
 - **Story grouping** that runs locally, with no AI service.
-- **Reader** made for phones. Stories open in place, and can be saved or marked unread. The end of the list has the
-  switch between unread, saved and all stories, or a single feed. It can be added to the Home Screen like an app.
+- **Reader** made for phones. Stories open in place, and can be saved or marked unread. Swipe the bottom bar and
+  tap a feed's icon to read just that feed, or Reader to read them all. The end of the list has the switch between
+  unread, saved and all stories. It can be added to the Home Screen like an app.
 - RSS, Atom and JSON feeds, OPML import and export, and finding a site's feed from its address.
 - A single Go binary with an SQLite database.
 
@@ -65,11 +66,14 @@ Add other settings there. It keeps the database in the `data` volume, which is w
    than make a wrong one, and works best in English. A new article makes a story unread again. "Not the same story"
    takes an article out.
 
-Hidden articles stay visible under Rules, "See what's hidden". Adding or deleting a rule re-evaluates
+Hidden articles stay visible under Settings, Rules, "See what's hidden". Adding or deleting a rule re-evaluates
 stored articles.
 
 The newest 200 articles are also published at `/feed.atom`, without grouping, for reader apps that support HTTP basic
 auth (any user name).
+
+Feed icons are downloaded from each site by the server and refreshed monthly. In Settings, feeds can be given a short
+name for the bar and moved left or right.
 
 ## Development
 

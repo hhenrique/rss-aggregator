@@ -70,7 +70,7 @@ func (s *server) items(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, http.StatusOK, "items", map[string]any{
+	s.render(w, r, http.StatusOK, "items", map[string]any{
 		"Items": items, "Older": older, "Counts": counts, "Feeds": feeds, "Query": q, "List": encode(q),
 		"First": q.Before.ID == 0,
 	})
@@ -93,7 +93,7 @@ func (s *server) hidden(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, http.StatusOK, "hidden", map[string]any{"Items": items, "Older": older, "Counts": counts, "Status": q.Status})
+	s.render(w, r, http.StatusOK, "hidden", map[string]any{"Items": items, "Older": older, "Counts": counts, "Status": q.Status})
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -127,6 +127,10 @@ func (s *server) story(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if err := s.sendUnread(w, r); err != nil {
+		fail(w, err)
+		return
+	}
 	execute(w, http.StatusOK, pages["items"], "story", it)
 }
 
@@ -137,6 +141,10 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, fn func(id int64
 		return
 	}
 	if err := fn(id); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.sendUnread(w, r); err != nil {
 		fail(w, err)
 		return
 	}

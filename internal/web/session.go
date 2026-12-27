@@ -77,7 +77,7 @@ func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	render(w, http.StatusOK, "login", map[string]any{"Next": next})
+	s.render(w, r, http.StatusOK, "login", map[string]any{"Next": next})
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +88,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		}
-		render(w, http.StatusUnauthorized, "login", map[string]any{"Next": next, "Problem": "That password is not right."})
+		s.render(w, r, http.StatusUnauthorized, "login", map[string]any{"Next": next, "Problem": "That password is not right."})
 		return
 	}
 	token, now := rand.Text(), time.Now()

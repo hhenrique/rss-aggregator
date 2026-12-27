@@ -1,5 +1,5 @@
 {{define "main"}}
-<h1 class="{{if and (eq .Query.View "unread") (not .Query.FeedID)}}unseen{{else}}small{{end}}">
+<h1 class="{{if eq .Query.View "unread"}}unseen{{else}}small{{end}}">
 {{- if eq .Query.View "saved"}}Saved{{else if eq .Query.View "all"}}All{{else}}Unread{{end}}
 {{- range .Feeds}}{{if eq .ID $.Query.FeedID}} in {{.Name}}{{end}}{{end -}}
 </h1>
@@ -33,13 +33,6 @@
 <a href="/?view=saved{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "saved"}}aria-current="page"{{end}}>Saved <span>{{.Counts.Saved}}</span></a>
 <a href="/?view=all{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "all"}}aria-current="page"{{end}}>All <span>{{.Counts.All}}</span></a>
 </nav>
-<form action="/">
-<input type="hidden" name="view" value="{{.Query.View}}">
-<select name="feed" aria-label="Feed" data-autosubmit>
-<option value="0">All feeds</option>
-{{range .Feeds}}<option value="{{.ID}}" {{if eq .ID $.Query.FeedID}}selected{{end}}>{{.Name}}</option>{{end}}
-</select>
-</form>
 {{end}}
 </div>
 {{end}}
