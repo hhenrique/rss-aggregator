@@ -74,3 +74,7 @@ auth (any user name).
 ## Development
 
     go test -race ./...
+
+## License
+
+[MIT](LICENSE)
