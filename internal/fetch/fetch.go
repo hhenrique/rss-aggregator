@@ -203,10 +203,11 @@ type Poller struct {
 	interval  time.Duration
 	retention time.Duration
 	wake      chan struct{}
+	requests  chan chan struct{}
 }
 
 func NewPoller(s *store.Store, interval, retention time.Duration) *Poller {
-	return &Poller{store: s, interval: interval, retention: retention, wake: make(chan struct{}, 1)}
+	return &Poller{store: s, interval: interval, retention: retention, wake: make(chan struct{}, 1), requests: make(chan chan struct{})}
 }
 
 // Wake makes the poller look for due feeds now. It never blocks.
@@ -217,22 +218,46 @@ func (p *Poller) Wake() {
 	}
 }
 
+// Check fetches due feeds and waits until their stories can be read, or until
+// ctx is done.
+func (p *Poller) Check(ctx context.Context) error {
+	done := make(chan struct{})
+	select {
+	case p.requests <- done: // blocks while the poller is busy
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Run polls until ctx is canceled.
 func (p *Poller) Run(ctx context.Context) {
 	tick := time.Tick(time.Minute)
 	for {
-		p.Poll(ctx)
-		// Rule changes also bring up items to group, so do not wait for a fetch.
-		if err := p.store.GroupStories(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("grouping stories", "error", err)
-		}
+		p.update(ctx)
 		p.updateIcons(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick:
 		case <-p.wake:
+		case done := <-p.requests:
+			p.update(ctx)
+			close(done)
 		}
+	}
+}
+
+func (p *Poller) update(ctx context.Context) {
+	p.Poll(ctx)
+	// Rule changes also bring up items to group, so do not wait for a fetch.
+	if err := p.store.GroupStories(ctx, time.Now()); err != nil && ctx.Err() == nil {
+		slog.Error("grouping stories", "error", err)
 	}
 }
 

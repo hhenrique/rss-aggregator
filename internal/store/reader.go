@@ -92,12 +92,24 @@ func (s *Store) Counts(ctx context.Context, feedID int64) (Counts, error) {
 	return c, err
 }
 
+// CountNew counts unread stories with items that arrived after the given one.
+func (s *Store) CountNew(ctx context.Context, feedID, after int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT `+storyKey+`) FROM items i
+		WHERE i.status = 'kept' AND i.read_at = 0 AND i.id > ?2 AND (?1 = 0 OR i.feed_id = ?1)`, feedID, after).Scan(&n)
+	return n, err
+}
+
 // MarkRead marks the given items read. It takes the items that were shown, not
 // a story, so that one arriving at the same moment stays unread.
-func (s *Store) MarkRead(ctx context.Context, now time.Time, ids ...int64) error {
+//
+// Like the functions below, it takes the time the user made the change, and
+// leaves items alone that were changed after that.
+func (s *Store) MarkRead(ctx context.Context, at time.Time, ids ...int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		for _, id := range ids {
-			if _, err := tx.ExecContext(ctx, `UPDATE items SET read_at = ? WHERE id = ? AND read_at = 0`, now.Unix(), id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE items SET read_at = ?1, read_changed = ?2 WHERE id = ?3 AND read_changed <= ?2`,
+				at.Unix(), at.UnixMilli(), id); err != nil {
 				return err
 			}
 		}
@@ -106,20 +118,20 @@ func (s *Store) MarkRead(ctx context.Context, now time.Time, ids ...int64) error
 }
 
 // MarkUnread marks the whole story of an item unread.
-func (s *Store) MarkUnread(ctx context.Context, id int64) error {
-	return s.exec(ctx, `UPDATE items SET read_at = 0 WHERE `+sameStory, id)
+func (s *Store) MarkUnread(ctx context.Context, at time.Time, id int64) error {
+	return s.exec(ctx, `UPDATE items SET read_at = 0, read_changed = ?2 WHERE `+sameStory+` AND read_changed <= ?2`, id, at.UnixMilli())
 }
 
 // SetSaved saves or unsaves the whole story of an item.
-func (s *Store) SetSaved(ctx context.Context, id int64, saved bool) error {
-	return s.exec(ctx, `UPDATE items SET saved = ?2 WHERE `+sameStory, id, saved)
+func (s *Store) SetSaved(ctx context.Context, at time.Time, id int64, saved bool) error {
+	return s.exec(ctx, `UPDATE items SET saved = ?2, saved_changed = ?3 WHERE `+sameStory+` AND saved_changed <= ?3`, id, saved, at.UnixMilli())
 }
 
 // MarkAllRead marks kept items up to maxID as read. Items that arrived after
 // the user loaded the list have higher IDs and stay unread.
 func (s *Store) MarkAllRead(ctx context.Context, feedID, maxID int64, now time.Time) error {
-	return s.exec(ctx, `UPDATE items SET read_at = ?1 WHERE status = 'kept' AND read_at = 0 AND id <= ?2 AND (?3 = 0 OR feed_id = ?3)`,
-		now.Unix(), maxID, feedID)
+	return s.exec(ctx, `UPDATE items SET read_at = ?1, read_changed = ?4 WHERE status = 'kept' AND read_at = 0 AND id <= ?2 AND (?3 = 0 OR feed_id = ?3)`,
+		now.Unix(), maxID, feedID, now.UnixMilli())
 }
 
 func (s *Store) exec(ctx context.Context, query string, args ...any) error {

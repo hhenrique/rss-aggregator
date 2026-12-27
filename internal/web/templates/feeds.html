@@ -35,6 +35,14 @@
 <form method="post" action="/refresh"><button>Refresh all</button></form>
 {{end}}
 
+<h2>Offline reading</h2>
+<div class="card pad stack" id="offline">
+<div data-status>Checking…</div>
+<label class="check"><input type="checkbox" name="photos"> Download photos too</label>
+<button type="button">Download now</button>
+<div class="muted">Stories are also downloaded whenever you open the app.</div>
+</div>
+
 <h2>Import or export</h2>
 <div class="card pad stack">
 <form class="stack" method="post" action="/opml" enctype="multipart/form-data">

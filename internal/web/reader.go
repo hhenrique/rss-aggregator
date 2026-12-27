@@ -1,9 +1,13 @@
 package web
 
 import (
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -104,7 +108,8 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, err == nil
 }
 
-// story returns the opened form of a story, for app.js to put in its row.
+// story returns the opened form of a story, for app.js to put in its row. It
+// does not mark it as read, as it may be a download for later.
 func (s *server) story(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -119,18 +124,6 @@ func (s *server) story(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	shown := []int64{it.ID}
-	for _, o := range it.Others {
-		shown = append(shown, o.ID)
-	}
-	if err := s.store.MarkRead(r.Context(), time.Now(), shown...); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := s.sendUnread(w, r); err != nil {
-		fail(w, err)
-		return
-	}
 	execute(w, http.StatusOK, pages["items"], "story", it)
 }
 
@@ -140,7 +133,12 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, fn func(id int64
 	if !ok {
 		return
 	}
-	if err := fn(id); err != nil {
+	s.reply(w, r, fn(id))
+}
+
+// reply answers a change to stories.
+func (s *server) reply(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -151,13 +149,95 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, fn func(id int64
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// stories returns many opened stories by ID, for reading offline.
+func (s *server) stories(w http.ResponseWriter, r *http.Request) {
+	const limit = 100
+	ids, err := parseIDs(strings.Split(r.FormValue("ids"), ","))
+	if err != nil || len(ids) > limit {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	out := map[int64]string{}
+	for _, id := range ids {
+		it, ok, err := s.store.Item(r.Context(), id)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !ok {
+			continue // deleted in the meantime
+		}
+		var b strings.Builder
+		if err := pages["items"].ExecuteTemplate(&b, "story", it); err != nil {
+			fail(w, err)
+			return
+		}
+		out[id] = b.String()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Vary", "Accept-Encoding")
+	var dst io.Writer = w
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		z := gzip.NewWriter(w)
+		defer z.Close()
+		dst = z
+	}
+	if err := json.NewEncoder(dst).Encode(out); err != nil {
+		slog.Warn("sending stories", "error", err) // the client is gone
+	}
+}
+
+func parseIDs(in []string) ([]int64, error) {
+	var out []int64
+	for _, v := range in {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// storyIDs lists the items of a story, for app.js to mark them as read.
+func storyIDs(it store.Item) string {
+	ids := []string{strconv.FormatInt(it.ID, 10)}
+	for _, o := range it.Others {
+		ids = append(ids, strconv.FormatInt(o.ID, 10))
+	}
+	return strings.Join(ids, ",")
+}
+
+// changedAt is when the user made a change, which may be long before a device
+// could send it. A clock that runs ahead must not block later changes.
+func changedAt(r *http.Request) time.Time {
+	now := time.Now()
+	ms, err := strconv.ParseInt(r.FormValue("at"), 10, 64)
+	if at := time.UnixMilli(ms); err == nil && ms > 0 && at.Before(now) {
+		return at
+	}
+	return now
+}
+
+func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
+	ids, err := parseIDs(strings.Split(r.FormValue("ids"), ","))
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	s.reply(w, r, s.store.MarkRead(r.Context(), changedAt(r), ids...))
+}
+
 func (s *server) markUnread(w http.ResponseWriter, r *http.Request) {
-	s.change(w, r, func(id int64) error { return s.store.MarkUnread(r.Context(), id) })
+	s.change(w, r, func(id int64) error { return s.store.MarkUnread(r.Context(), changedAt(r), id) })
 }
 
 func (s *server) save(w http.ResponseWriter, r *http.Request) {
 	// The wanted value is explicit, so a repeated request does no harm.
-	s.change(w, r, func(id int64) error { return s.store.SetSaved(r.Context(), id, r.FormValue("value") == "1") })
+	s.change(w, r, func(id int64) error {
+		return s.store.SetSaved(r.Context(), changedAt(r), id, r.FormValue("value") == "1")
+	})
 }
 
 func (s *server) split(w http.ResponseWriter, r *http.Request) {
@@ -183,6 +263,39 @@ func anyUnread(it store.Item) bool {
 // anySaved reports whether part of a story is saved.
 func anySaved(it store.Item) bool {
 	return it.Saved || slices.ContainsFunc(it.Others, func(o store.Item) bool { return o.Saved })
+}
+
+// check has the feeds fetched now, for pulling to refresh.
+func (s *server) check(w http.ResponseWriter, r *http.Request) {
+	const (
+		patience = 10 * time.Second // a slow site must not hold up the others
+		recent   = 2 * time.Minute  // do not bother sites more often than this
+	)
+	if err := s.store.RefreshOlder(r.Context(), time.Now().Add(-recent)); err != nil {
+		fail(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), patience)
+	defer cancel()
+	if err := s.poller.Check(ctx); err != nil {
+		slog.Info("checking feeds takes long, answering before it is done", "error", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// news tells how many stories arrived after a list was loaded.
+func (s *server) news(w http.ResponseWriter, r *http.Request) {
+	after, err := strconv.ParseInt(r.FormValue("after"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	n, err := s.store.CountNew(r.Context(), listParams(r).FeedID, after)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	fmt.Fprint(w, n)
 }
 
 func (s *server) markAllRead(w http.ResponseWriter, r *http.Request) {

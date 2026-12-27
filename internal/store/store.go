@@ -89,6 +89,10 @@ var migrations = []string{
 	 ALTER TABLE feeds ADD COLUMN icon_version INTEGER NOT NULL DEFAULT 0; -- 0: no icon
 	 ALTER TABLE feeds ADD COLUMN next_icon INTEGER NOT NULL DEFAULT 0;
 	 UPDATE feeds SET position = id;`,
+	// When the user made the change, in Unix milliseconds. Devices that were
+	// offline send changes late, and must not undo newer ones.
+	`ALTER TABLE items ADD COLUMN read_changed INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE items ADD COLUMN saved_changed INTEGER NOT NULL DEFAULT 0;`,
 }
 
 const (
@@ -321,6 +325,12 @@ func (s *Store) RefreshAll(ctx context.Context) error {
 		_, err := tx.ExecContext(ctx, `UPDATE feeds SET next_fetch = 0`)
 		return err
 	})
+}
+
+// RefreshOlder makes feeds due that were last checked before the given time.
+// Failing feeds keep waiting, as their site may have asked for that.
+func (s *Store) RefreshOlder(ctx context.Context, before time.Time) error {
+	return s.exec(ctx, `UPDATE feeds SET next_fetch = 0 WHERE error_count = 0 AND last_success < ?`, before.Unix())
 }
 
 func (s *Store) SaveError(ctx context.Context, feedID int64, msg string, next time.Time) error {

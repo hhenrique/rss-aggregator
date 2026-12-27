@@ -9,7 +9,7 @@
 {{define "summary"}}
 <summary class="row">
 <strong>{{or .Title "(untitled)"}}</strong>
-<span class="muted">{{if .Others}}<b>{{len .Others | inc}} articles</b> · {{end}}{{sources .}} · {{ago .Published}}{{if anySaved .}} · Saved{{end}}</span>
+<span class="muted">{{if .Others}}<b>{{len .Others | inc}} articles</b> · {{end}}{{sources .}} · {{ago .Published}}<span data-saved {{if not (anySaved .)}}hidden{{end}}> · Saved</span></span>
 {{if .Reason}}<span class="muted">{{.Reason}}</span>{{end}}
 {{if .DupTitle}}<span class="muted">Same as “{{.DupTitle}}” in {{.DupFeed}}</span>{{end}}
 </summary>
@@ -23,7 +23,7 @@
 
 {{define "story"}}
 {{template "summary" .}}
-<div class="open">
+<div class="open" data-ids="{{storyIDs .}}">
 {{template "text" .}}
 {{if .Others}}
 <h2>Also covered by</h2>
@@ -42,13 +42,10 @@
 {{end}}
 <div class="tools">
 {{if eq .Status "kept"}}
-<form method="post" action="/items/{{.ID}}/saved" data-then="reload">
-<input type="hidden" name="value" value="{{if anySaved .}}0{{else}}1{{end}}">
-<button aria-pressed="{{anySaved .}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>{{if anySaved .}}Saved{{else}}Save{{end}}</button>
-</form>
-<form method="post" action="/items/{{.ID}}/unread" data-then="unread"><button><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>Mark unread</button></form>
+<button type="button" data-act="saved" aria-pressed="{{anySaved .}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>{{if anySaved .}}Saved{{else}}Save{{end}}</span></button>
+<button type="button" data-act="unread"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>Mark unread</button>
 {{end}}
-<button type="button" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>Close</button>
+<button type="button" data-act="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>Close</button>
 </div>
 </div>
 {{end}}

@@ -36,6 +36,7 @@ var pages = func() map[string]*template.Template {
 		"sources":       sources,
 		"anyUnread":     anyUnread,
 		"anySaved":      anySaved,
+		"storyIDs":      storyIDs,
 		"scriptVersion": func() string { return scriptVersion },
 		"id":            func(n int64) string { return strconv.FormatInt(n, 10) },
 		"shorten":       shorten,
@@ -72,13 +73,17 @@ func shorten(s string) string {
 	return s
 }
 
-// scriptVersion makes browsers load a new app.js right after an update.
+// scriptVersion makes browsers load new scripts right after an update.
 var scriptVersion = func() string {
-	body, err := files.ReadFile("static/app.js")
-	if err != nil {
-		panic(err) // it is embedded
+	hash := sha256.New()
+	for _, name := range []string{"static/app.js", "static/db.js"} {
+		body, err := files.ReadFile(name)
+		if err != nil {
+			panic(err) // it is embedded
+		}
+		hash.Write(body)
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(body))[:12]
+	return fmt.Sprintf("%x", hash.Sum(nil))[:12]
 }()
 
 const (
@@ -107,6 +112,10 @@ func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
 	mux.HandleFunc("GET /feed.atom", srv.atom)
 	mux.HandleFunc("GET /hidden", srv.hidden)
 	mux.HandleFunc("GET /items/{id}", srv.story)
+	mux.HandleFunc("GET /stories", srv.stories)
+	mux.HandleFunc("GET /news", srv.news)
+	mux.HandleFunc("POST /check", srv.check)
+	mux.HandleFunc("POST /read", srv.markRead)
 	mux.HandleFunc("POST /items/{id}/unread", srv.markUnread)
 	mux.HandleFunc("POST /items/{id}/saved", srv.save)
 	mux.HandleFunc("POST /items/{id}/split", srv.split)
@@ -129,6 +138,11 @@ func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	root.HandleFunc("GET /login", srv.loginPage)
 	root.HandleFunc("POST /login", srv.login)
+	root.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		// The service worker downloads photos from other sites.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src *")
+		http.ServeFileFS(w, r, files, "static/sw.js")
+	})
 	root.Handle("GET /static/", http.FileServerFS(files))
 	root.Handle("/", srv.auth(mux))
 	return http.NewCrossOriginProtection().Handler(secure(root))

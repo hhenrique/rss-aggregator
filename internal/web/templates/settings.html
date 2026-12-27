@@ -8,5 +8,5 @@
 
 {{define "logout"}}
 {{if .CanLogOut}}<h2>Account</h2>
-<form method="post" action="/logout"><button>Log out</button></form>{{end}}
+<form method="post" action="/logout" data-then="logout"><button>Log out</button></form>{{end}}
 {{end}}

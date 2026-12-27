@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -372,13 +374,11 @@ func TestReading(t *testing.T) {
 	}
 	cookie, _, _ = strings.Cut(w.Header().Get("Set-Cookie"), ";")
 
-	// Opening a story marks it read.
-	do("GET", "/items/2", nil)
+	do("POST", "/read?ids=2", nil)
 	if c := counts(); c.Unread != 2 {
 		t.Errorf("unread after opening one: %d", c.Unread)
 	}
-	do("GET", "/items/3", nil)
-	do("GET", "/items/1", nil)
+	do("POST", "/read?ids=3,1", nil)
 	do("POST", "/items/1/unread", nil)
 	do("POST", "/items/1/saved", url.Values{"value": {"1"}})
 	do("POST", "/items/1/saved", url.Values{"value": {"1"}}) // a retry changes nothing
@@ -457,7 +457,8 @@ func TestStories(t *testing.T) {
 	if page := do("GET", fmt.Sprintf("/items/%d", lead)); !strings.Contains(page, "Also covered by") || strings.Contains(page, "<html") {
 		t.Error("the story is not a fragment with the other article")
 	}
-	do("GET", fmt.Sprintf("/items/%d", bakery))
+	check("downloaded", 2, 0, 2) // that alone does not mark it read
+	do("POST", fmt.Sprintf("/read?ids=%d,%d,%d", lead, other, bakery))
 	check("opened both", 0, 0, 2)
 	do("POST", fmt.Sprintf("/items/%d/unread", lead))
 	do("POST", fmt.Sprintf("/items/%d/saved?value=1", other))
@@ -522,7 +523,7 @@ func TestBar(t *testing.T) {
 	if got := strings.Count(do("GET", "/").Body.String(), `class="new"`); got != 1 {
 		t.Errorf("%d feeds with a dot, want 1", got)
 	}
-	if got := do("GET", "/items/1").Header().Values("X-Unread-Feeds"); !slices.Equal(got, []string{""}) {
+	if got := do("POST", "/read?ids=1").Header().Values("X-Unread-Feeds"); !slices.Equal(got, []string{""}) {
 		t.Errorf("unread feeds after reading = %q", got)
 	}
 	if got := do("POST", "/items/1/unread").Header().Get("X-Unread-Feeds"); got != "1" {
@@ -540,5 +541,107 @@ func TestBar(t *testing.T) {
 	}
 	if w := do("GET", "/feeds/1/icon?v=1"); w.Body.String() != "icon" || w.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("icon: %d %q", w.Code, w.Body)
+	}
+}
+
+func TestLateChanges(t *testing.T) {
+	s, p := setup(t)
+	h := Handler(s, p, "")
+	do := func(method, target string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))
+		return w
+	}
+	if err := s.AddFeed(t.Context(), "https://a.com/feed", "A"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := s.SaveFetched(t.Context(), 1, store.Fetched{Title: "A", Items: []store.Item{{GUID: "1", Title: "x"}}}, now, now); err != nil {
+		t.Fatal(err)
+	}
+	at := func(d time.Duration) int64 { return now.Add(d).UnixMilli() }
+	expectState := func(step string, read, saved bool) {
+		t.Helper()
+		it, _, err := s.Item(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if it.Read != read || it.Saved != saved {
+			t.Errorf("%s: read %v, saved %v", step, it.Read, it.Saved)
+		}
+	}
+	do("POST", fmt.Sprintf("/items/1/unread?at=%d", at(-time.Hour)))
+	do("POST", fmt.Sprintf("/items/1/saved?value=1&at=%d", at(-time.Hour)))
+	do("POST", fmt.Sprintf("/read?ids=1&at=%d", at(-2*time.Hour)))
+	do("POST", fmt.Sprintf("/items/1/saved?value=0&at=%d", at(-2*time.Hour)))
+	expectState("older changes that arrive late", false, true)
+	do("POST", fmt.Sprintf("/read?ids=1&at=%d", at(-30*time.Minute)))
+	expectState("newer change", true, true)
+	do("POST", fmt.Sprintf("/read?ids=1&at=%d", at(24*time.Hour))) // a clock that runs ahead
+	do("POST", "/items/1/unread")
+	expectState("after a change from the future", false, true)
+
+	var stories map[string]string
+	w := do("GET", "/stories?ids=1,99")
+	if err := json.Unmarshal(w.Body.Bytes(), &stories); err != nil || len(stories) != 1 || !strings.Contains(stories["1"], `data-ids="1"`) {
+		t.Errorf("stories = %v, %v", stories, err)
+	}
+	expectState("after downloading", false, true)
+	if w := do("GET", "/stories?ids=x"); w.Code != http.StatusBadRequest {
+		t.Errorf("bad ids: %d", w.Code)
+	}
+}
+
+func TestSmallerPhoto(t *testing.T) {
+	const big = "https://npr.brightspotcdn.com/dims3/crop/6000x4000+0+0/resize/6000x4000!/quality/85/?url=x"
+	for in, want := range map[string]string{
+		big: "https://npr.brightspotcdn.com/dims3/crop/6000x4000+0+0/resize/1200x800!/quality/85/?url=x",
+		"https://npr.brightspotcdn.com/resize/800x600!/x": "https://npr.brightspotcdn.com/resize/800x600!/x",
+		"https://other.example/resize/6000x4000!/x":       "https://other.example/resize/6000x4000!/x",
+	} {
+		if got := smallerPhoto(in); got != want {
+			t.Errorf("smallerPhoto(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCheckNow(t *testing.T) {
+	up := newUpstream(t)
+	s, p := setup(t)
+	h := Handler(s, p, "")
+	do := func(method, target string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))
+		return w
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() { p.Run(ctx) })
+	defer wg.Wait() // before the database closes
+	defer cancel()
+
+	now := time.Now()
+	up.set("/a", "A", rssItem("https://a.com/1", "one", "", now))
+	if err := s.AddFeed(t.Context(), up.URL+"/a", ""); err != nil {
+		t.Fatal(err)
+	}
+	if w := do("POST", "/check"); w.Code != http.StatusNoContent {
+		t.Fatalf("check: %d", w.Code)
+	}
+	expect(t, s, store.Kept, "one") // it waited for the fetch
+
+	up.set("/a", "A", rssItem("https://a.com/1", "one", "", now), rssItem("https://a.com/2", "two", "", now))
+	do("POST", "/check")
+	expect(t, s, store.Kept, "one") // checked a moment ago
+
+	if err := s.SaveUnchanged(t.Context(), 1, now.Add(-time.Hour), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	do("POST", "/check")
+	expect(t, s, store.Kept, "one", "two")
+	for target, want := range map[string]string{"/news?after=0": "2", "/news?after=1": "1", "/news?after=2": "0", "/news?after=0&feed=9": "0"} {
+		if got := do("GET", target).Body.String(); got != want {
+			t.Errorf("%s = %s, want %s", target, got, want)
+		}
 	}
 }

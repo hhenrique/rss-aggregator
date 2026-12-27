@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"html/template"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -43,13 +46,14 @@ func cleanContent(content, itemURL string) template.HTML {
 		}
 		switch n.DataAtom {
 		case atom.Img:
-			if attr(n, "width") == "1" || attr(n, "height") == "1" {
+			if attr(n, "width") == "1" || attr(n, "height") == "1" || strings.Contains(attr(n, "src"), "/tracking/") {
 				drop = append(drop, n) // tracking pixel
 				continue
 			}
 			if lazy := attr(n, "data-src"); lazy != "" {
 				setAttr(n, "src", lazy)
 			}
+			setAttr(n, "src", smallerPhoto(attr(n, "src")))
 			setAttr(n, "loading", "lazy")
 		case atom.Audio, atom.Video:
 			setAttr(n, "controls", "")
@@ -81,6 +85,28 @@ func cleanContent(content, itemURL string) template.HTML {
 		}
 	}
 	return template.HTML(policy.Sanitize(b.String()))
+}
+
+var resize = regexp.MustCompile(`/resize/(\d+)x(\d+)!/`)
+
+// smallerPhoto asks the image service that NPR and others use for a photo that
+// suits a phone. Their feeds link to the original, which can take megabytes.
+func smallerPhoto(src string) string {
+	const width = 1200
+	u, err := url.Parse(src)
+	if err != nil || !strings.HasSuffix(u.Hostname(), ".brightspotcdn.com") {
+		return src
+	}
+	m := resize.FindStringSubmatch(src)
+	if m == nil {
+		return src
+	}
+	w, errW := strconv.Atoi(m[1])
+	h, errH := strconv.Atoi(m[2])
+	if errW != nil || errH != nil || w <= width {
+		return src
+	}
+	return strings.Replace(src, m[0], fmt.Sprintf("/resize/%dx%d!/", width, h*width/w), 1)
 }
 
 func attr(n *html.Node, key string) string {

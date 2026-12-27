@@ -18,6 +18,9 @@ same story across feeds.
 - **Reader** made for phones. Stories open in place, and can be saved or marked unread. Swipe the bottom bar and
   tap a feed's icon to read just that feed, or Reader to read them all. The end of the list has the switch between
   unread, saved and all stories. It can be added to the Home Screen like an app.
+- **Pull to refresh** in the Home Screen app checks the feeds right away.
+- **Offline reading.** Stories and photos are downloaded whenever the app is open. What you read or save offline is
+  sent when the connection is back, and never overrides a newer change from another device.
 - RSS, Atom and JSON feeds, OPML import and export, and finding a site's feed from its address.
 - A single Go binary with an SQLite database.
 
@@ -40,7 +43,7 @@ To use it from other devices, put a reverse proxy with HTTPS in front of it. For
         reverse_proxy localhost:8080
     }
 
-On an iPhone, open the site in Safari and choose Share, then Add to Home Screen. Reading needs a connection.
+On an iPhone, open the site in Safari and choose Share, then Add to Home Screen.
 
 ## Settings
 
@@ -74,6 +77,14 @@ auth (any user name).
 
 Feed icons are downloaded from each site by the server and refreshed monthly. In Settings, feeds can be given a short
 name for the bar and moved left or right.
+
+### Offline
+
+Each device keeps the newest 200 unread stories, the newest 50 unread ones of each feed, and the first 50 of Saved and
+All, with up to 250 photos. The copy is also used when the server takes over 3 seconds to answer. It is refreshed when
+the app is opened or returned to, at most every 10 minutes: iOS does not let web apps download in the background.
+Settings shows what is on the device and can turn photos off. Offline reading needs HTTPS, or `localhost`. Logging out
+deletes the copy.
 
 ## Development
 
