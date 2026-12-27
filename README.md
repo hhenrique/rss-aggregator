@@ -1,0 +1,76 @@
+q# RSS aggregator
+
+Self-hosted RSS reader that filters out topics you don't care about, removes duplicates, and groups coverage of the
+same story across feeds.
+
+| One row per story | Stories open in the list | See what was hidden, and why | Dark mode |
+|---|---|---|---|
+| ![List of unread stories, the first one combining three articles](docs/reader.png) | ![A story opened between other stories in the list, with coverage from other outlets](docs/expanded.png) | ![Filtered articles, each with the reason it was hidden](docs/hidden.png) | ![The same list in dark mode](docs/dark.png) |
+
+<sub>The feeds and articles shown are made up.</sub>
+
+## Features
+
+- **Filtering** by words or regular expressions, for all feeds or just one. Rules look at category tags and link
+  sections such as `/sport/` by default, so an article that mentions football in passing stays.
+- **De-duplication** of the same article across feeds.
+- **Story grouping** that runs locally, with no AI service.
+- **Reader** made for phones. Stories open in place, and can be saved or marked unread. The end of the list has the
+  switch between unread, saved and all stories, or a single feed. It can be added to the Home Screen like an app.
+- RSS, Atom and JSON feeds, OPML import and export, and finding a site's feed from its address.
+- A single Go binary with an SQLite database.
+
+## Run
+
+With Docker:
+
+    echo "RSS_PASSWORD=choose-a-password" > .env
+    docker compose up -d --build
+
+Or with Go 1.26 or later, without a password and reachable from your machine only:
+
+    go run .
+
+Then open http://localhost:8080 and subscribe to feeds, or import an OPML file.
+
+To use it from other devices, put a reverse proxy with HTTPS in front of it. For example, with Caddy:
+
+    rss.example.com {
+        reverse_proxy localhost:8080
+    }
+
+On an iPhone, open the site in Safari and choose Share, then Add to Home Screen. Reading needs a connection.
+
+## Settings
+
+| Variable | Default | |
+|---|---|---|
+| `RSS_PASSWORD` | none | Protects your feeds, articles and settings with a login. Only the login page, its static files and `/healthz` stay open. Set it before exposing the port. Changing it logs everyone out. |
+| `RSS_ADDR` | `127.0.0.1:8080` | Listen address. The container listens on `:8080`. |
+| `RSS_DB` | `data/rss.db` | SQLite file. `/data/rss.db` in the container. |
+| `RSS_INTERVAL` | `30m` | Time between fetches of a feed, at least `1m`. |
+| `RSS_RETENTION` | `720h` | How long to keep articles that left their feed, at least `24h`. Saved ones are kept until you unsubscribe. |
+
+`compose.yaml` reads `RSS_PASSWORD` and `RSS_PORT` (the port on the host, default 8080) from the environment or `.env`.
+Add other settings there. It keeps the database in the `data` volume, which is what to back up.
+
+## How it works
+
+1. **Filter.** "Hide" rules hide matches. "Show only" rules hide everything that matches none of them.
+2. **De-duplicate.** Copies in different feeds are the same article if their links match, ignoring tracking
+   parameters, or if their titles match within 3 days, ignoring case, punctuation and a site-name suffix. Within one
+   feed, both must match. The copy that arrived first is kept.
+3. **Group into stories.** Articles from different feeds that share enough distinctive words in the headline and first
+   sentences, within 3 days, become one story with at most one article per feed. This is tuned to miss a match rather
+   than make a wrong one, and works best in English. A new article makes a story unread again. "Not the same story"
+   takes an article out.
+
+Hidden articles stay visible under Rules, "See what's hidden". Adding or deleting a rule re-evaluates
+stored articles.
+
+The newest 200 articles are also published at `/feed.atom`, without grouping, for reader apps that support HTTP basic
+auth (any user name).
+
+## Development
+
+    go test -race ./...

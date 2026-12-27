@@ -1,0 +1,45 @@
+{{define "main"}}
+<h1 class="{{if and (eq .Query.View "unread") (not .Query.FeedID)}}unseen{{else}}small{{end}}">
+{{- if eq .Query.View "saved"}}Saved{{else if eq .Query.View "all"}}All{{else}}Unread{{end}}
+{{- range .Feeds}}{{if eq .ID $.Query.FeedID}} in {{.Name}}{{end}}{{end -}}
+</h1>
+<div class="card">
+{{range .Items}}{{template "row" .}}{{else}}
+<div class="pad">
+{{if not .Feeds}}Nothing to read yet. <a href="/feeds">Subscribe to a feed</a> to get started.
+{{else if eq .Query.View "saved"}}Nothing saved. Tap Save in a story to keep it here.
+{{else if eq .Query.View "unread"}}You're all caught up.
+{{else}}No articles here yet.{{end}}
+</div>
+{{end}}
+</div>
+<div class="stack after">
+{{if or .Older (not .First)}}
+<div class="pair">
+{{if not .First}}<a class="button" href="/?{{.List}}">Newest</a>{{else}}<span></span>{{end}}
+{{if .Older}}<a class="button" href="/?{{.List}}&before={{.Older}}">Older</a>{{end}}
+</div>
+{{end}}
+{{if and .Counts.Unread (eq .Query.View "unread")}}
+<form method="post" action="/read-all" data-confirm="Mark all unread stories{{if .Query.FeedID}} in this feed{{end}} as read?">
+<input type="hidden" name="view" value="{{.Query.View}}"><input type="hidden" name="feed" value="{{.Query.FeedID}}">
+<input type="hidden" name="max" value="{{.Counts.MaxID}}">
+<button>Mark all as read</button>
+</form>
+{{end}}
+{{if .Feeds}}
+<nav class="seg" aria-label="Show">
+<a href="/?view=unread{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "unread"}}aria-current="page"{{end}}>Unread <span>{{.Counts.Unread}}</span></a>
+<a href="/?view=saved{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "saved"}}aria-current="page"{{end}}>Saved <span>{{.Counts.Saved}}</span></a>
+<a href="/?view=all{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "all"}}aria-current="page"{{end}}>All <span>{{.Counts.All}}</span></a>
+</nav>
+<form action="/">
+<input type="hidden" name="view" value="{{.Query.View}}">
+<select name="feed" aria-label="Feed" data-autosubmit>
+<option value="0">All feeds</option>
+{{range .Feeds}}<option value="{{.ID}}" {{if eq .ID $.Query.FeedID}}selected{{end}}>{{.Name}}</option>{{end}}
+</select>
+</form>
+{{end}}
+</div>
+{{end}}

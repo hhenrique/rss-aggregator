@@ -1,0 +1,11 @@
+{{define "main"}}
+<h1>Hidden</h1>
+<nav class="seg" aria-label="Show">
+<a href="/hidden?status=filtered" {{if eq .Status "filtered"}}aria-current="page"{{end}}>Filtered <span>{{.Counts.Filtered}}</span></a>
+<a href="/hidden?status=duplicate" {{if eq .Status "duplicate"}}aria-current="page"{{end}}>Duplicates <span>{{.Counts.Duplicate}}</span></a>
+</nav>
+<div class="card">
+{{range .Items}}{{template "row" .}}{{else}}<div class="pad">Nothing here.</div>{{end}}
+</div>
+{{if .Older}}<p><a class="button" href="/hidden?status={{.Status}}&before={{.Older}}">Older</a></p>{{end}}
+{{end}}

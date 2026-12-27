@@ -1,0 +1,11 @@
+{{define "main"}}
+<h1>Reader</h1>
+<form class="card pad stack" method="post" action="/login">
+{{with .Problem}}<div class="bad" role="alert">{{.}}</div>{{end}}
+<input type="hidden" name="next" value="{{.Next}}">
+<input name="username" value="rss" autocomplete="username" hidden>
+<label>Password
+<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="main">Log in</button>
+</form>
+{{end}}

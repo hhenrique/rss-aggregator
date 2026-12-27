@@ -1,0 +1,54 @@
+{{/* A story in a list. Its body is loaded when it is opened, by app.js. */}}
+{{define "row"}}
+<details class="item{{if and (eq .Status "kept") (anyUnread .)}} unread{{end}}" data-story="/items/{{.ID}}">
+{{template "summary" .}}
+<div class="open"><p class="muted">Loading…</p></div>
+</details>
+{{end}}
+
+{{define "summary"}}
+<summary class="row">
+<strong>{{or .Title "(untitled)"}}</strong>
+<span class="muted">{{if .Others}}<b>{{len .Others | inc}} articles</b> · {{end}}{{sources .}} · {{ago .Published}}{{if anySaved .}} · Saved{{end}}</span>
+{{if .Reason}}<span class="muted">{{.Reason}}</span>{{end}}
+{{if .DupTitle}}<span class="muted">Same as “{{.DupTitle}}” in {{.DupFeed}}</span>{{end}}
+</summary>
+{{end}}
+
+{{define "text"}}
+{{if .Author}}<p class="muted">{{.Author}}</p>{{end}}
+<div class="content">{{or (content .) "This feed sent only the headline."}}</div>
+{{if .URL}}<a class="button main" href="{{.URL}}" target="_blank" rel="noreferrer">Open on website</a>{{end}}
+{{end}}
+
+{{define "story"}}
+{{template "summary" .}}
+<div class="open">
+{{template "text" .}}
+{{if .Others}}
+<h2>Also covered by</h2>
+<div class="others">
+{{range .Others}}
+<details>
+<summary class="row"><strong>{{or .Title "(untitled)"}}</strong>
+<span class="muted">{{.FeedTitle}} · {{ago .Published}}</span></summary>
+<div class="open">
+{{template "text" .}}
+<form method="post" action="/items/{{.ID}}/split" data-then="reload"><button>Not the same story</button></form>
+</div>
+</details>
+{{end}}
+</div>
+{{end}}
+<div class="tools">
+{{if eq .Status "kept"}}
+<form method="post" action="/items/{{.ID}}/saved" data-then="reload">
+<input type="hidden" name="value" value="{{if anySaved .}}0{{else}}1{{end}}">
+<button aria-pressed="{{anySaved .}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>{{if anySaved .}}Saved{{else}}Save{{end}}</button>
+</form>
+<form method="post" action="/items/{{.ID}}/unread" data-then="unread"><button><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>Mark unread</button></form>
+{{end}}
+<button type="button" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>Close</button>
+</div>
+</div>
+{{end}}

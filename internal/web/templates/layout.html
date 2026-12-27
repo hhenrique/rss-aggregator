@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reader</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="icon" type="image/png" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reader">
+<meta name="theme-color" content="#f2f2f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<style>
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#f2f2f6, #000); --card: light-dark(#fff, #1c1c1f); --ink: light-dark(#17171a, #f4f4f6);
+	--muted: light-dark(#66666e, #a0a0a8); --line: light-dark(#dedee4, #34343a); --fill: light-dark(#e6e6ec, #303036);
+	--accent: light-dark(#b8430f, #ff9861); --on-accent: light-dark(#fff, #2a0f02); --bad: light-dark(#b3261e, #ff8f86);
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+	margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.4 system-ui, sans-serif; overflow-wrap: anywhere;
+	-webkit-text-size-adjust: 100%;
+	padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) calc(6rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+main { max-width: 42rem; margin: 0 auto; }
+h1 { font-size: 1.9rem; line-height: 1.1; margin: .25rem 0 1rem; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .6rem; }
+p { margin: .6rem 0; }
+a { color: var(--accent); }
+.muted { color: var(--muted); font-size: .875rem; }
+.bad { color: var(--bad); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.bar { position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.bar a { flex: 1 1 0; max-width: 9rem; display: grid; justify-items: center; gap: 2px; padding: .5rem 0 .4rem; color: var(--muted); text-decoration: none; font-size: .8rem; }
+.bar a[aria-current] { color: var(--accent); font-weight: 600; }
+.bar svg, .tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.card { background: var(--card); border-radius: 14px; overflow: clip; margin: 0; padding: 0; list-style: none; }
+.card:not(.pad) > * + * { border-top: 1px solid var(--line); }
+.pad { padding: .9rem 1rem; }
+.row { display: block; padding: .8rem 1rem; color: inherit; text-decoration: none; }
+a.row:active, summary:active { background: var(--fill); }
+.row strong { display: block; font-weight: 600; }
+.row .muted { display: block; margin-top: .25rem; }
+
+.seg { display: flex; background: var(--fill); border-radius: 12px; padding: 3px; }
+.seg a { flex: 1 1 auto; text-align: center; padding: .4rem .25rem; min-height: 44px; border-radius: 9px; color: inherit; text-decoration: none; font-size: .9rem; line-height: 1.15; }
+.seg a span { display: block; font-size: .8rem; color: var(--muted); }
+.seg a[aria-current] { background: var(--card); font-weight: 600; }
+
+input, select, button, .button { font: inherit; min-height: 46px; border-radius: 10px; border: 0; padding: .5rem .9rem; width: 100%; }
+input, select { background: var(--fill); color: inherit; }
+input[type=file] { padding: .6rem; }
+button, .button { display: grid; place-items: center; background: var(--fill); color: var(--ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+button.main, .button.main { background: var(--accent); color: var(--on-accent); }
+button.bad { color: var(--bad); }
+button:active, .button:active, .busy button { opacity: .55; }
+form { margin: 0; }
+.stack { display: grid; gap: .7rem; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+label { display: grid; gap: .3rem; font-size: .9rem; }
+label > * { font-size: 1rem; }
+
+summary { list-style: none; cursor: pointer; min-height: 44px; }
+summary::-webkit-details-marker { display: none; }
+summary.row { padding-right: 2.6rem; position: relative; }
+summary.row::after { content: ""; position: absolute; right: 1.2rem; top: 50%; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); }
+[open] > summary.row::after { transform: translateY(-30%) rotate(225deg); }
+summary.more { display: flex; align-items: center; color: var(--accent); }
+.open { padding: 0 1rem 1rem; }
+
+.words { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 0; }
+.words span, code { background: var(--fill); border-radius: 7px; padding: .1rem .5rem; font-size: .9rem; }
+nav.seg { margin-bottom: 1rem; }
+.after { margin-top: 1rem; }
+.after nav.seg { margin: 1rem 0 0; }
+h1.small { font-size: 1.1rem; }
+.unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+
+.item > .row strong { font-weight: 400; }
+.item.unread > .row, .item[open] > .row { font-weight: 600; }
+.item.unread > .row strong, .item[open] > .row strong { font-weight: 600; }
+.item > .row .muted { font-weight: 400; }
+.item.unread > .row { padding-left: 1.75rem; }
+.item.unread > .row::before { content: ""; position: absolute; left: .7rem; top: 1.25rem; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.item > .row::after { display: none; }
+.item > .row { padding-right: 1rem; }
+.open > p:first-child { margin-top: 0; }
+.open h2 { margin-top: 1.5rem; }
+.others { border: 1px solid var(--line); border-radius: 12px; overflow: clip; }
+.others > * + * { border-top: 1px solid var(--line); }
+.others form { margin-top: .7rem; }
+.tools { display: flex; margin: 1rem 0 -.4rem; }
+.tools > * { flex: 1 1 0; }
+.tools button { background: none; justify-items: center; gap: 2px; padding: .4rem 0; font-size: .8rem; font-weight: 400; color: var(--muted); }
+.tools [aria-pressed=true] { color: var(--accent); }
+.tools [aria-pressed=true] svg { fill: currentColor; }
+
+.content { font-size: 1.0625rem; line-height: 1.6; margin: 0 0 1rem; }
+.content > :first-child { margin-top: 0; }
+.content img, .content video { max-width: 100%; height: auto; border-radius: 10px; }
+.content audio { width: 100%; }
+.content figure { margin: 1rem 0; }
+.content figcaption { font-size: .875rem; color: var(--muted); }
+.content pre, .content table { display: block; overflow-x: auto; max-width: 100%; }
+.content code { padding: 0; background: none; }
+.content blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--line); }
+.content h1, .content h2, .content h3 { font-size: 1.15rem; line-height: 1.3; margin: 1.5rem 0 .5rem; }
+</style>
+</head>
+<body>
+{{if ne .Page "login"}}<nav class="bar">
+<a href="/" {{if eq .Page "items"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Reader</a>
+<a href="/feeds" {{if eq .Page "feeds"}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01"/></svg>Feeds</a>
+<a href="/rules" {{if or (eq .Page "rules") (eq .Page "hidden")}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></svg>Rules</a>
+</nav>{{end}}
+<main>{{template "main" .}}</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

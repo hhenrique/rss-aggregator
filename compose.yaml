@@ -1,0 +1,16 @@
+services:
+  rss-aggregator:
+    build: .
+    image: rss-aggregator:latest
+    restart: unless-stopped
+    ports:
+      # Reachable from this machine only. To open it to your network, set a
+      # password and remove "127.0.0.1:".
+      - "127.0.0.1:${RSS_PORT:-8080}:8080"
+    environment:
+      RSS_PASSWORD: ${RSS_PASSWORD:-}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

@@ -1,0 +1,59 @@
+{{define "main"}}
+<h1>Rules</h1>
+<form class="card pad stack" method="post" action="/rules">
+{{with .Problem}}<div class="bad" role="alert">{{.}}</div>{{end}}
+<label>Hide items about
+<input name="pattern" value="{{.Form.Pattern}}" placeholder="celebrity, horoscope" autocapitalize="none" required></label>
+<div class="muted">Separate words with commas. Items already stored are checked too.</div>
+<details {{if .Problem}}open{{end}}>
+<summary class="more">More options</summary>
+<div class="stack">
+<label>Action
+<select name="action">
+<option value="block" {{if eq .Form.Action "block"}}selected{{end}}>Hide items that match</option>
+<option value="only" {{if eq .Form.Action "only"}}selected{{end}}>Hide items that don't match</option>
+</select></label>
+<label>Look in
+<select name="field">{{range .Fields}}<option value="{{.}}" {{if eq . $.Form.Field}}selected{{end}}>{{fieldLabel .}}</option>{{end}}</select></label>
+<label>Match by
+<select name="kind">
+<option value="words" {{if eq .Form.Kind "words"}}selected{{end}}>Whole words</option>
+<option value="regex" {{if eq .Form.Kind "regex"}}selected{{end}}>Regular expression</option>
+</select></label>
+<label>Apply to
+<select name="feed">
+<option value="0">All feeds</option>
+{{range .Feeds}}<option value="{{.ID}}" {{if eq .ID $.Form.FeedID}}selected{{end}}>{{.Name}}</option>{{end}}
+</select></label>
+</div>
+</details>
+<button class="main">Add rule</button>
+</form>
+
+{{if not .HasSports}}
+<p></p>
+<form method="post" action="/rules">
+<input type="hidden" name="action" value="block"><input type="hidden" name="field" value="topic">
+<input type="hidden" name="kind" value="words"><input type="hidden" name="pattern" value="{{.SportsWords}}">
+<button>Hide sports</button>
+</form>
+{{end}}
+
+<p><a class="button" href="/hidden">See what's hidden</a></p>
+
+{{if .Rules}}
+<h2>Your rules</h2>
+<div class="card">
+{{range .Rules}}
+<details>
+<summary class="row"><strong>{{if eq .Action "block"}}Hide{{else}}Show only{{end}}: {{shorten .Pattern}}</strong>
+<span class="muted">{{fieldLabel .Field}} · {{if .FeedID}}{{.FeedTitle}}{{else}}All feeds{{end}}</span></summary>
+<div class="open stack">
+{{if eq .Kind "words"}}<div class="words">{{range words .Pattern}}<span>{{.}}</span>{{end}}</div>{{else}}<div>Regular expression: <code>{{.Pattern}}</code></div>{{end}}
+<form method="post" action="/rules/{{.ID}}/delete" data-confirm="Delete this rule? The items it hides will come back."><button class="bad">Delete rule</button></form>
+</div>
+</details>
+{{end}}
+</div>
+{{end}}
+{{end}}

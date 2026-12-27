@@ -1,0 +1,39 @@
+{{define "main"}}
+<h1>Feeds</h1>
+<form class="card pad stack" method="post" action="/feeds">
+{{with .Problem}}<div class="bad" role="alert">{{.}}</div>{{end}}
+<input name="url" value="{{.Input}}" placeholder="Feed or website address" aria-label="Feed or website address" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+<button class="main">Subscribe</button>
+</form>
+
+{{if .Feeds}}
+<h2>Subscriptions</h2>
+<div class="card">
+{{range .Feeds}}
+<details>
+<summary class="row"><strong>{{.Name}}</strong>
+{{if gt (index $.Names .Name) 1}}<span class="muted">{{.URL}}</span>{{end}}
+<span class="muted">{{.Kept}} kept, {{.Hidden}} hidden · {{if .Error}}<span class="bad">not updating</span>{{else}}updated {{ago .LastSuccess}}{{end}}</span></summary>
+<div class="open stack">
+{{if .Error}}<div class="bad">The last {{.ErrorCount}} {{if eq .ErrorCount 1}}fetch{{else}}fetches{{end}} failed: {{.Error}}</div>{{end}}
+<div class="muted">{{.URL}}</div>
+<form method="post" action="/feeds/{{.ID}}/delete" data-confirm="Unsubscribe and delete its articles, including saved ones, and its rules?"><button class="bad">Unsubscribe</button></form>
+</div>
+</details>
+{{end}}
+</div>
+<p></p>
+<form method="post" action="/refresh"><button>Refresh all</button></form>
+{{end}}
+
+<h2>Import or export</h2>
+<div class="card pad stack">
+<form class="stack" method="post" action="/opml" enctype="multipart/form-data">
+<input type="file" name="file" aria-label="OPML file" required>
+<button>Import OPML</button>
+</form>
+<a class="button" href="/opml">Export OPML</a>
+</div>
+{{if .CanLogOut}}<h2>Account</h2>
+<form method="post" action="/logout"><button>Log out</button></form>{{end}}
+{{end}}
