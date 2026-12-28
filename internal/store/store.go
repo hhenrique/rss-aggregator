@@ -93,6 +93,15 @@ var migrations = []string{
 	// offline send changes late, and must not undo newer ones.
 	`ALTER TABLE items ADD COLUMN read_changed INTEGER NOT NULL DEFAULT 0;
 	 ALTER TABLE items ADD COLUMN saved_changed INTEGER NOT NULL DEFAULT 0;`,
+	`CREATE TABLE summaries (
+		item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+		text TEXT NOT NULL, sources TEXT NOT NULL, missing TEXT NOT NULL, model TEXT NOT NULL,
+		created INTEGER NOT NULL -- Unix milliseconds
+	 );`,
+	`CREATE TABLE article_texts ( -- from the websites; empty if that failed
+		item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+		text TEXT NOT NULL, fetched INTEGER NOT NULL
+	 );`,
 }
 
 const (
@@ -148,7 +157,8 @@ type Item struct {
 	Cursor     Cursor
 	DupTitle   string // title of the item this one duplicates
 	DupFeed    string
-	Others     []Item // the rest of its story; only set by Stories and Item
+	Others     []Item   // the rest of its story; only set by Stories and Item
+	Summary    *Summary // of its story, if any; only set by Item
 }
 
 // Fetched is the result of successfully downloading a feed.

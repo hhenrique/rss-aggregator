@@ -78,6 +78,63 @@ async function showLocalState() {
 
 // --- Opening stories ---
 
+// fill puts a story from the server or the offline copy in its row, and
+// returns the IDs of its items.
+async function fill(story, text, offline) {
+	const fresh = document.createElement('template')
+	fresh.innerHTML = text
+	const open = fresh.content.querySelector('.open')
+	story.querySelector(':scope > summary').replaceWith(fresh.content.querySelector('summary'))
+	story.querySelector(':scope > .open').replaceWith(open)
+	const {saved} = (await localState(offline))[storyID(story)] || {}
+	if (saved !== undefined) showSaved(story, saved)
+	return open.dataset.ids.split(',')
+}
+
+// summarize has the server summarize a story. That can take a while: the
+// server finishes even if the app is closed, and has the summary next time.
+async function summarize(story, button) {
+	const problem = story.querySelector('[data-problem]')
+	const label = button.textContent
+	button.disabled = true
+	button.textContent = 'Reading…'
+	problem.hidden = true
+	try {
+		if (!navigator.onLine) throw new Error('This needs a connection.')
+		let res
+		try {
+			res = await fetch(story.dataset.story + '/summary', {
+				method: 'POST', body: new URLSearchParams({again: button.dataset.again || ''}), signal: AbortSignal.timeout(110000),
+			})
+		} catch {
+			throw new Error('No answer from the server. Try again in a moment.')
+		}
+		if (res.status === 401) return location.assign('/login')
+		const text = await res.text()
+		if (!res.ok) throw new Error(res.status === 502 && !res.headers.get('Content-Type')?.startsWith('text/html') && text
+			|| 'Could not summarize the story.')
+		await fill(story, text, false)
+		keep(story.dataset.story, text)
+	} catch (e) {
+		button.disabled = false
+		button.textContent = label
+		problem.textContent = e.message
+		problem.hidden = false
+	}
+}
+
+// keep updates a story in the offline copy, if it is there.
+async function keep(address, text) {
+	try {
+		const cache = await caches.open('pages')
+		if (await cache.match(address)) {
+			await cache.put(address, new Response(text, {headers: {'Content-Type': 'text/html; charset=utf-8', 'X-Offline': '1'}}))
+		}
+	} catch {
+		// No offline copy on this device.
+	}
+}
+
 // load fetches a story into its row.
 async function load(story) {
 	const body = story.querySelector(':scope > .open')
@@ -85,14 +142,7 @@ async function load(story) {
 		const res = await fetch(story.dataset.story)
 		if (res.redirected) return location.assign('/login') // the session ended
 		if (!res.ok) throw new Error('status ' + res.status)
-		const fresh = document.createElement('template')
-		fresh.innerHTML = await res.text()
-		const open = fresh.content.querySelector('.open')
-		const ids = open.dataset.ids.split(',')
-		story.querySelector(':scope > summary').replaceWith(fresh.content.querySelector('summary'))
-		body.replaceWith(open)
-		const {saved} = (await localState(res.headers.has('X-Offline')))[storyID(story)] || {}
-		if (saved !== undefined) showSaved(story, saved)
+		const ids = await fill(story, await res.text(), res.headers.has('X-Offline'))
 		if (story.classList.contains('unread')) {
 			story.classList.remove('unread')
 			await act('/read', ids, {read: true}, {ids})
@@ -123,6 +173,8 @@ document.addEventListener('click', e => {
 			const saved = button.getAttribute('aria-pressed') !== 'true'
 			showSaved(story, saved)
 			act(story.dataset.story + '/saved', ids, {saved}, {value: saved ? 1 : 0})
+		} else if (button.dataset.act === 'summary') {
+			summarize(story, button)
 		} else if (button.dataset.act === 'unread') {
 			story.classList.add('unread')
 			act(story.dataset.story + '/unread', ids, {read: false})
@@ -137,6 +189,40 @@ document.addEventListener('click', e => {
 		e.preventDefault()
 		scrollTo({top: 0, behavior: 'smooth'})
 	}
+})
+
+// ChatGPT reads the story from /summarize/ID, which is open for the story tapped
+// last. The address must differ by story: ChatGPT keeps copies of pages.
+const askChatGPT = id => 'https://chatgpt.com/?q=' + encodeURIComponent(`Open ${location.origin}/summarize/${id} `
+	+ 'and give its headline, then summarize the story in one or two sentences and 3 to 5 bullet points. '
+	+ 'If there are several articles, say how they differ. Use only what the page says, and tell me if you cannot open it.')
+
+// iOS opens links to ChatGPT in its app, which keeps every request in the
+// history. This form of the address goes to Safari instead. Apple does not
+// document it, so if nothing happens, the next tap uses the normal link.
+const iOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+let safariFails = false
+document.addEventListener('click', e => {
+	const link = e.target.closest('a.ask')
+	if (!link) return
+	// Do not wait for this: the browser only opens links right after a tap.
+	const story = link.closest('[data-story]')
+	const address = askChatGPT(storyID(story))
+	fetch(story.dataset.story + '/share', {
+		method: 'POST', body: new URLSearchParams({at: Date.now()}), keepalive: true,
+	}).catch(() => {})
+	link.href = address
+	link.target = '_blank'
+	if (!iOS || safariFails) return
+	link.href = 'x-safari-' + address
+	link.removeAttribute('target')
+	let left = false
+	const leave = () => { left = true }
+	document.addEventListener('visibilitychange', leave, {once: true})
+	setTimeout(() => {
+		document.removeEventListener('visibilitychange', leave)
+		if (!left) safariFails = true
+	}, 2000)
 })
 
 // --- Forms ---

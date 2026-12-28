@@ -18,13 +18,25 @@
 {{define "text"}}
 {{if .Author}}<p class="muted">{{.Author}}</p>{{end}}
 <div class="content">{{or (content .) "This feed sent only the headline."}}</div>
-{{if .URL}}<a class="button main" href="{{.URL}}" target="_blank" rel="noreferrer">Open on website</a>{{end}}
 {{end}}
 
 {{define "story"}}
 {{template "summary" .}}
 <div class="open" data-ids="{{storyIDs .}}">
+{{with .Summary}}
+<section class="digest" aria-label="Summary">
+{{summaryHTML .Text}}
+<p class="muted">Written by {{.Model}} {{ago .Created}} from {{.Sources}}.{{if .Missing}} Could not read {{.Missing}}.{{end}}
+<button type="button" class="link summarize" data-act="summary" data-again="1">Summarize again</button></p>
+</section>
+{{end}}
 {{template "text" .}}
+<div class="actions">
+{{if not .Summary}}<button type="button" class="summarize" data-act="summary">Summarize</button>{{end}}
+<a class="button ask" href="https://chatgpt.com/" target="_blank" rel="noreferrer" aria-label="Summarize with ChatGPT">Summarize</a>
+{{if .URL}}<a class="button main" href="{{.URL}}" target="_blank" rel="noreferrer">Open on website</a>{{end}}
+</div>
+<p class="bad" role="alert" data-problem hidden></p>
 {{if .Others}}
 <h2>Also covered by</h2>
 <div class="others">
@@ -34,6 +46,7 @@
 <span class="muted">{{.FeedTitle}} · {{ago .Published}}</span></summary>
 <div class="open">
 {{template "text" .}}
+{{if .URL}}<a class="button main" href="{{.URL}}" target="_blank" rel="noreferrer">Open on website</a>{{end}}
 <form method="post" action="/items/{{.ID}}/split" data-then="reload"><button>Not the same story</button></form>
 </div>
 </details>

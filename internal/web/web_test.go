@@ -245,7 +245,7 @@ func TestHTTP(t *testing.T) {
 	up.mu.Lock()
 	up.feeds["/"] = `<html><head><link rel="alternate" type="application/rss+xml" href="/feed"></head></html>`
 	up.mu.Unlock()
-	h := Handler(s, p, "secret")
+	h := Handler(s, p, "secret", nil, false)
 	do := func(method, target string, form url.Values, header ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -328,7 +328,7 @@ func TestLocalPath(t *testing.T) {
 
 func TestReading(t *testing.T) {
 	s, p := setup(t)
-	h := Handler(s, p, "secret")
+	h := Handler(s, p, "secret", nil, false)
 	var cookie string
 	do := func(method, target string, form url.Values) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(form.Encode()))
@@ -408,7 +408,7 @@ func TestReading(t *testing.T) {
 func TestStories(t *testing.T) {
 	up := newUpstream(t)
 	s, p := setup(t)
-	h := Handler(s, p, "")
+	h := Handler(s, p, "", nil, false)
 	now := time.Now()
 	up.set("/a", "Feed A",
 		rssItem("https://a.com/1", "Lawmakers Warn Trump Against Military Action in Cuba", "", now.Add(-3*time.Hour)),
@@ -484,7 +484,7 @@ func TestShortNames(t *testing.T) {
 
 func TestBar(t *testing.T) {
 	s, p := setup(t)
-	h := Handler(s, p, "")
+	h := Handler(s, p, "", nil, false)
 	do := func(method, target string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))
@@ -546,7 +546,7 @@ func TestBar(t *testing.T) {
 
 func TestLateChanges(t *testing.T) {
 	s, p := setup(t)
-	h := Handler(s, p, "")
+	h := Handler(s, p, "", nil, false)
 	do := func(method, target string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))
@@ -608,7 +608,7 @@ func TestSmallerPhoto(t *testing.T) {
 func TestCheckNow(t *testing.T) {
 	up := newUpstream(t)
 	s, p := setup(t)
-	h := Handler(s, p, "")
+	h := Handler(s, p, "", nil, false)
 	do := func(method, target string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, target, nil))

@@ -31,9 +31,9 @@ const (
 	iconAttempts = 4
 )
 
-// iconClient only connects to public addresses: feeds choose what it fetches,
+// publicClient only connects to public addresses: feeds choose what it fetches,
 // and must not be able to point it at services on the local network.
-var iconClient = &http.Client{
+var publicClient = &http.Client{
 	Timeout: 15 * time.Second,
 	Transport: &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}).DialContext,
@@ -59,7 +59,7 @@ func getLimited(ctx context.Context, rawURL string, limit int64) ([]byte, *url.U
 		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	res, err := iconClient.Do(req)
+	res, err := publicClient.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}

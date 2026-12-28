@@ -17,6 +17,7 @@ import (
 
 	"rss-aggregator/internal/fetch"
 	"rss-aggregator/internal/store"
+	"rss-aggregator/internal/summary"
 	"rss-aggregator/internal/web"
 )
 
@@ -47,6 +48,24 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
+	provider := os.Getenv("RSS_AI")
+	chatGPT := provider == "chatgpt" // in the browser, without the server's help
+	if chatGPT {
+		provider = "none"
+	}
+	model, err := summary.New(summary.Config{
+		Provider:       provider,
+		OpenAIKey:      os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:    os.Getenv("RSS_OPENAI_MODEL"),
+		AnthropicKey:   os.Getenv("ANTHROPIC_API_KEY"),
+		AnthropicModel: os.Getenv("RSS_ANTHROPIC_MODEL"),
+	})
+	if err != nil {
+		return fmt.Errorf("RSS_AI: %w", err)
+	}
+	if model != nil {
+		slog.Info("summaries on demand", "model", model.Name())
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -64,7 +83,7 @@ func run() (err error) {
 
 	srv := &http.Server{
 		Addr:              cmp.Or(os.Getenv("RSS_ADDR"), "127.0.0.1:8080"),
-		Handler:           web.Handler(db, poller, os.Getenv("RSS_PASSWORD")),
+		Handler:           web.Handler(db, poller, os.Getenv("RSS_PASSWORD"), model, chatGPT),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	wg.Go(func() {

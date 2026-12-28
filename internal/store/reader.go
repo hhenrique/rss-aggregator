@@ -46,7 +46,10 @@ func (s *Store) Item(ctx context.Context, id int64) (Item, bool, error) {
 	if err != nil || len(items) == 0 {
 		return Item{}, false, err
 	}
-	items[0].Others, err = s.others(ctx, id)
+	if items[0].Others, err = s.others(ctx, id); err != nil {
+		return Item{}, false, err
+	}
+	items[0].Summary, err = s.summary(ctx, id)
 	return items[0], true, err
 }
 

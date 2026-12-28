@@ -19,9 +19,12 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"rss-aggregator/internal/fetch"
 	"rss-aggregator/internal/filter"
 	"rss-aggregator/internal/store"
+	"rss-aggregator/internal/summary"
 )
 
 //go:embed templates static
@@ -37,6 +40,7 @@ var pages = func() map[string]*template.Template {
 		"anyUnread":     anyUnread,
 		"anySaved":      anySaved,
 		"storyIDs":      storyIDs,
+		"summaryHTML":   summaryHTML,
 		"scriptVersion": func() string { return scriptVersion },
 		"id":            func(n int64) string { return strconv.FormatInt(n, 10) },
 		"shorten":       shorten,
@@ -101,12 +105,24 @@ type server struct {
 	store    *store.Store
 	poller   *fetch.Poller
 	password string
+	model    summary.Model // nil if the server does not write summaries
+	chatGPT  bool          // offer to ask ChatGPT in the browser instead
+	article  func(ctx context.Context, url string) (string, error)
+
+	summaries singleflight.Group // by item
+	articles  singleflight.Group // by item
+	sharing   sharing
 }
 
 // Handler returns the app's HTTP handler. A non-empty password protects
-// everything except the health check and the login page.
-func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
-	srv := &server{s, p, password}
+// everything except the health check and the login page. Without a model,
+// it does not write summaries. With chatGPT, stories get a link that has ChatGPT
+// summarize them in the browser.
+func Handler(s *store.Store, p *fetch.Poller, password string, model summary.Model, chatGPT bool) http.Handler {
+	return (&server{store: s, poller: p, password: password, model: model, chatGPT: chatGPT, article: fetch.Article}).handler()
+}
+
+func (srv *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", srv.items)
 	mux.HandleFunc("GET /feed.atom", srv.atom)
@@ -119,6 +135,8 @@ func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
 	mux.HandleFunc("POST /items/{id}/unread", srv.markUnread)
 	mux.HandleFunc("POST /items/{id}/saved", srv.save)
 	mux.HandleFunc("POST /items/{id}/split", srv.split)
+	mux.HandleFunc("POST /items/{id}/summary", srv.summarize)
+	mux.HandleFunc("POST /items/{id}/share", srv.share)
 	mux.HandleFunc("POST /read-all", srv.markAllRead)
 	mux.HandleFunc("POST /logout", srv.logout)
 	mux.HandleFunc("GET /feeds", srv.feeds)
@@ -137,6 +155,7 @@ func Handler(s *store.Store, p *fetch.Poller, password string) http.Handler {
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	root.HandleFunc("GET /login", srv.loginPage)
+	root.HandleFunc("GET /summarize/{id}", srv.shared)
 	root.HandleFunc("POST /login", srv.login)
 	root.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		// The service worker downloads photos from other sites.
@@ -175,6 +194,8 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 		}
 		data["Bar"] = bar
 		data["CanLogOut"] = s.password != ""
+		data["Summaries"] = s.model != nil
+		data["ChatGPT"] = s.chatGPT
 	}
 	execute(w, status, pages[page], "layout.html", data)
 }
