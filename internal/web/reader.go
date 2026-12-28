@@ -21,7 +21,7 @@ import (
 // listParams reads which list the user is in from the request.
 func listParams(r *http.Request) store.Query {
 	q := store.Query{Status: store.Kept, View: r.FormValue("view")}
-	if q.View != store.Saved && q.View != store.All {
+	if q.View != store.Starred && q.View != store.All {
 		q.View = store.Unread
 	}
 	if id, err := strconv.ParseInt(r.FormValue("feed"), 10, 64); err == nil && id > 0 {
@@ -233,10 +233,10 @@ func (s *server) markUnread(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, func(id int64) error { return s.store.MarkUnread(r.Context(), changedAt(r), id) })
 }
 
-func (s *server) save(w http.ResponseWriter, r *http.Request) {
+func (s *server) star(w http.ResponseWriter, r *http.Request) {
 	// The wanted value is explicit, so a repeated request does no harm.
 	s.change(w, r, func(id int64) error {
-		return s.store.SetSaved(r.Context(), changedAt(r), id, r.FormValue("value") == "1")
+		return s.store.SetStarred(r.Context(), changedAt(r), id, r.FormValue("value") == "1")
 	})
 }
 
@@ -260,9 +260,9 @@ func anyUnread(it store.Item) bool {
 	return !it.Read || slices.ContainsFunc(it.Others, func(o store.Item) bool { return !o.Read })
 }
 
-// anySaved reports whether part of a story is saved.
-func anySaved(it store.Item) bool {
-	return it.Saved || slices.ContainsFunc(it.Others, func(o store.Item) bool { return o.Saved })
+// anyStarred reports whether part of a story is starred.
+func anyStarred(it store.Item) bool {
+	return it.Starred || slices.ContainsFunc(it.Others, func(o store.Item) bool { return o.Starred })
 }
 
 // check has the feeds fetched now, for pulling to refresh.

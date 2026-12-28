@@ -273,7 +273,7 @@ func TestHTTP(t *testing.T) {
 	}
 	refresh(t, s, p)
 
-	for _, path := range []string{"/", "/?view=saved", "/?view=all&feed=1", "/hidden", "/hidden?status=duplicate", "/items/1", "/feeds", "/rules", "/opml"} {
+	for _, path := range []string{"/", "/?view=starred", "/?view=all&feed=1", "/hidden", "/hidden?status=duplicate", "/items/1", "/feeds", "/rules", "/opml"} {
 		w := do("GET", path, nil)
 		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "<script>alert") {
 			t.Errorf("GET %s: %d", path, w.Code)
@@ -365,8 +365,8 @@ func TestReading(t *testing.T) {
 	if w := do("POST", "/login", url.Values{"password": {"wrong"}}); w.Code != http.StatusUnauthorized || w.Header().Get("Set-Cookie") != "" {
 		t.Errorf("wrong password: %d", w.Code)
 	}
-	if w := do("POST", "/items/1/saved", url.Values{"value": {"1"}}); w.Code != http.StatusUnauthorized {
-		t.Errorf("save without login: %d", w.Code)
+	if w := do("POST", "/items/1/starred", url.Values{"value": {"1"}}); w.Code != http.StatusUnauthorized {
+		t.Errorf("star without login: %d", w.Code)
 	}
 	w := do("POST", "/login", url.Values{"password": {"secret"}, "next": {"/feeds"}})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/feeds" {
@@ -380,9 +380,9 @@ func TestReading(t *testing.T) {
 	}
 	do("POST", "/read?ids=3,1", nil)
 	do("POST", "/items/1/unread", nil)
-	do("POST", "/items/1/saved", url.Values{"value": {"1"}})
-	do("POST", "/items/1/saved", url.Values{"value": {"1"}}) // a retry changes nothing
-	if c := counts(); c.Unread != 1 || c.Saved != 1 {
+	do("POST", "/items/1/starred", url.Values{"value": {"1"}})
+	do("POST", "/items/1/starred", url.Values{"value": {"1"}}) // a retry changes nothing
+	if c := counts(); c.Unread != 1 || c.Starred != 1 {
 		t.Errorf("counts = %+v", c)
 	}
 
@@ -393,7 +393,7 @@ func TestReading(t *testing.T) {
 	if c := counts(); c.Unread != 1 {
 		t.Errorf("unread after marking all: %d", c.Unread)
 	}
-	// Saved articles outlive the retention period.
+	// Starred articles outlive the retention period.
 	if err := s.Prune(t.Context(), now.Add(-30*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -432,16 +432,16 @@ func TestStories(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	check := func(step string, unread, saved, all int) {
+	check := func(step string, unread, starred, all int) {
 		t.Helper()
 		c, err := s.Counts(t.Context(), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Unread != unread || c.Saved != saved || c.All != all {
-			t.Errorf("%s: %+v, want %d unread, %d saved, %d in all", step, c, unread, saved, all)
+		if c.Unread != unread || c.Starred != starred || c.All != all {
+			t.Errorf("%s: %+v, want %d unread, %d starred, %d in all", step, c, unread, starred, all)
 		}
-		for view, want := range map[string]int{"unread": unread, "saved": saved, "all": all} {
+		for view, want := range map[string]int{"unread": unread, "starred": starred, "all": all} {
 			if got := strings.Count(do("GET", "/?view="+view), `data-story=`); got != want {
 				t.Errorf("%s: %d rows in %s, want %d", step, got, view, want)
 			}
@@ -461,8 +461,8 @@ func TestStories(t *testing.T) {
 	do("POST", fmt.Sprintf("/read?ids=%d,%d,%d", lead, other, bakery))
 	check("opened both", 0, 0, 2)
 	do("POST", fmt.Sprintf("/items/%d/unread", lead))
-	do("POST", fmt.Sprintf("/items/%d/saved?value=1", other))
-	check("unread and saved", 1, 1, 2)
+	do("POST", fmt.Sprintf("/items/%d/starred?value=1", other))
+	check("unread and starred", 1, 1, 2)
 	if got := strings.Count(do("GET", "/feed.atom"), "<entry>"); got != 3 {
 		t.Errorf("%d entries in the published feed, want 3", got)
 	}
@@ -560,20 +560,20 @@ func TestLateChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(d time.Duration) int64 { return now.Add(d).UnixMilli() }
-	expectState := func(step string, read, saved bool) {
+	expectState := func(step string, read, starred bool) {
 		t.Helper()
 		it, _, err := s.Item(t.Context(), 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if it.Read != read || it.Saved != saved {
-			t.Errorf("%s: read %v, saved %v", step, it.Read, it.Saved)
+		if it.Read != read || it.Starred != starred {
+			t.Errorf("%s: read %v, starred %v", step, it.Read, it.Starred)
 		}
 	}
 	do("POST", fmt.Sprintf("/items/1/unread?at=%d", at(-time.Hour)))
-	do("POST", fmt.Sprintf("/items/1/saved?value=1&at=%d", at(-time.Hour)))
+	do("POST", fmt.Sprintf("/items/1/starred?value=1&at=%d", at(-time.Hour)))
 	do("POST", fmt.Sprintf("/read?ids=1&at=%d", at(-2*time.Hour)))
-	do("POST", fmt.Sprintf("/items/1/saved?value=0&at=%d", at(-2*time.Hour)))
+	do("POST", fmt.Sprintf("/items/1/starred?value=0&at=%d", at(-2*time.Hour)))
 	expectState("older changes that arrive late", false, true)
 	do("POST", fmt.Sprintf("/read?ids=1&at=%d", at(-30*time.Minute)))
 	expectState("newer change", true, true)

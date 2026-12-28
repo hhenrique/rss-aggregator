@@ -89,7 +89,7 @@ nav.seg { margin-bottom: 1rem; }
 .pill { position: fixed; z-index: 2; top: calc(.6rem + env(safe-area-inset-top)); left: 50%; width: auto; min-height: 40px; padding: .4rem 1.1rem; border-radius: 20px; font-size: .9rem; white-space: nowrap; background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 10px rgb(0 0 0 / .25); transform: translate(-50%, var(--y, -5rem)); transition: transform .2s; }
 .pill.pulling { transition: none; }
 @media (display-mode: standalone) { html { overscroll-behavior-y: contain; } } /* the app has its own pull to refresh */
-@media (prefers-reduced-motion: reduce) { .pill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pill, .item > .row.back { transition: none; } }
 body:not(.ai) .summarize, body:not(.chatgpt) .ask { display: none; }
 .actions { display: flex; gap: .6rem; }
 .actions > * { flex: 1 1 0; padding: .5rem; }
@@ -110,10 +110,19 @@ h1.small { font-size: 1.1rem; }
 .item.unread > .row, .item[open] > .row { font-weight: 600; }
 .item.unread > .row strong, .item[open] > .row strong { font-weight: 600; }
 .item > .row .muted { font-weight: 400; }
-.item.unread > .row { padding-left: 1.75rem; }
+main[data-view] .item > .row { padding-left: 1.75rem; } /* room for the circle and the star */
+.star { position: absolute; left: calc(.7rem + 4px - 6.5px); top: 2.2rem; width: 13px; height: 13px; color: var(--accent); }
+.star[hidden], main:not([data-view]) .star { display: none; }
+.star svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .item.unread > .row::before { content: ""; position: absolute; left: .7rem; top: 1.25rem; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .item > .row::after { display: none; }
 .item > .row { padding-right: 1rem; }
+main[data-view] .item > .row { touch-action: pan-y pinch-zoom; } /* app.js handles swiping sideways */
+.item > .row.back { transition: transform .2s; }
+.swipe { position: absolute; top: 0; bottom: 0; width: 100vw; display: flex; align-items: center; padding: 0 1rem; box-sizing: border-box; background: var(--fill); color: var(--muted); font-size: .9rem; font-weight: 600; }
+.swipe.right { right: 100%; justify-content: flex-end; }
+.swipe.left { left: 100%; }
+.swipe.ready { background: var(--accent); color: var(--on-accent); }
 .open > p:first-child { margin-top: 0; }
 .open h2 { margin-top: 1.5rem; }
 .others { border: 1px solid var(--line); border-radius: 12px; overflow: clip; }

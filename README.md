@@ -5,7 +5,7 @@ same story across feeds.
 
 | One row per story | Stories open in the list | Summaries on demand | See what was hidden, and why | Settings | Dark mode |
 |---|---|---|---|---|---|
-| ![List of unread stories, the first one combining three articles](docs/reader.png) | ![A story opened between other stories in the list, with coverage from other outlets](docs/expanded.png) | ![A story with a summary above its text, naming the articles it was written from](docs/summary.png) | ![Filtered articles, each with the reason it was hidden](docs/hidden.png) | ![Settings of a feed: short name, order and unsubscribing](docs/settings.png) | ![The same list in dark mode](docs/dark.png) |
+| ![List of unread stories, two of them starred, one combining three articles](docs/reader.png) | ![A story opened between other stories in the list, with coverage from other outlets](docs/expanded.png) | ![A story with a summary above its text, naming the articles it was written from](docs/summary.png) | ![Filtered articles, each with the reason it was hidden](docs/hidden.png) | ![Settings of a feed: short name, order and unsubscribing](docs/settings.png) | ![The same list in dark mode](docs/dark.png) |
 
 <sub>The feeds and articles shown are made up.</sub>
 
@@ -15,13 +15,15 @@ same story across feeds.
   sections such as `/sport/` by default, so an article that mentions football in passing stays.
 - **De-duplication** of the same article across feeds.
 - **Story grouping** that runs locally, with no AI service.
-- **Reader** made for phones. Stories open in place, and can be saved or marked unread. Swipe the bottom bar and
-  tap a feed's icon to read just that feed, or Reader to read them all. The end of the list has the switch between
-  unread, saved and all stories. It can be added to the Home Screen like an app.
+- **Reader** made for phones. Stories open in place, and can be starred to keep them or marked unread.
+  Swipe a story left to switch between read and unread, or right to star or unstar it. A circle marks unread
+  stories, and a star below it starred ones. Swipe the bottom bar and tap a feed's icon to read just that feed, or
+  Reader to read them all. The end of the list has the switch between
+  unread, starred and all stories. It can be added to the Home Screen like an app.
 - **Summaries on demand**, optional. Open a story in ChatGPT with one tap, or have the server write the summary with
   the API of OpenAI or Anthropic. Nothing is sent or billed until you tap.
 - **Pull to refresh** in the Home Screen app checks the feeds right away.
-- **Offline reading.** Stories and photos are downloaded whenever the app is open. What you read or save offline is
+- **Offline reading.** Stories and photos are downloaded whenever the app is open. What you read or star offline is
   sent when the connection is back, and never overrides a newer change from another device.
 - RSS, Atom and JSON feeds, OPML import and export, and finding a site's feed from its address.
 - A single Go binary with an SQLite database.
@@ -59,7 +61,7 @@ On an iPhone, open the site in Safari and choose Share, then Add to Home Screen.
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | none | API keys, billed separately from ChatGPT and Claude subscriptions. Not needed for `chatgpt`. |
 | `RSS_OPENAI_MODEL` | `gpt-6-luna` | |
 | `RSS_ANTHROPIC_MODEL` | `claude-opus-5-6` | `claude-haiku-5-5` is much cheaper. |
-| `RSS_RETENTION` | `720h` | How long to keep articles that left their feed, at least `24h`. Saved ones are kept until you unsubscribe. |
+| `RSS_RETENTION` | `720h` | How long to keep articles that left their feed, at least `24h`. Starred ones are kept until you unsubscribe. |
 
 `compose.yaml` reads `RSS_PASSWORD`, `RSS_PORT` (the port on the host, default 8080) and the settings for summaries from
 the environment or `.env`. Run `docker compose up -d` after changing them. Add other settings to `compose.yaml`. The
@@ -106,7 +108,7 @@ Only the first 8,000 words or so of an article are used. To add a provider, impl
 
 ### Offline
 
-Each device keeps the newest 200 unread stories, the newest 50 unread ones of each feed, and the first 50 of Saved and
+Each device keeps the newest 200 unread stories, the newest 50 unread ones of each feed, and the first 50 of Starred and
 All, with up to 250 photos. The copy is also used when the server takes over 3 seconds to answer. It is refreshed when
 the app is opened or returned to, at most every 10 minutes: iOS does not let web apps download in the background.
 Settings shows what is on the device and can turn photos off. Offline reading needs HTTPS, or `localhost`. Logging out

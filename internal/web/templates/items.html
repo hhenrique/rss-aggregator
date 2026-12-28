@@ -1,13 +1,13 @@
 {{define "main"}}
 <h1 class="{{if eq .Query.View "unread"}}unseen{{else}}small{{end}}">
-{{- if eq .Query.View "saved"}}Saved{{else if eq .Query.View "all"}}All{{else}}Unread{{end}}
+{{- if eq .Query.View "starred"}}Starred{{else if eq .Query.View "all"}}All{{else}}Unread{{end}}
 {{- range .Feeds}}{{if eq .ID $.Query.FeedID}} in {{.Name}}{{end}}{{end -}}
 </h1>
 <div class="card">
 {{range .Items}}{{template "row" .}}{{else}}
 <div class="pad">
 {{if not .Feeds}}Nothing to read yet. <a href="/feeds">Subscribe to a feed</a> to get started.
-{{else if eq .Query.View "saved"}}Nothing saved. Tap Save in a story to keep it here.
+{{else if eq .Query.View "starred"}}Nothing starred. Swipe a story to the right, or tap Star in it, to keep it here.
 {{else if eq .Query.View "unread"}}You're all caught up.
 {{else}}No articles here yet.{{end}}
 </div>
@@ -29,8 +29,8 @@
 {{end}}
 {{if .Feeds}}
 <nav class="seg" aria-label="Show">
-<a href="/?view=unread{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "unread"}}aria-current="page"{{end}}>Unread <span>{{.Counts.Unread}}</span></a>
-<a href="/?view=saved{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "saved"}}aria-current="page"{{end}}>Saved <span>{{.Counts.Saved}}</span></a>
+<a href="/?view=unread{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "unread"}}aria-current="page"{{end}}>Unread <span data-count="unread">{{.Counts.Unread}}</span></a>
+<a href="/?view=starred{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "starred"}}aria-current="page"{{end}}>Starred <span data-count="starred">{{.Counts.Starred}}</span></a>
 <a href="/?view=all{{if .Query.FeedID}}&feed={{.Query.FeedID}}{{end}}" {{if eq .Query.View "all"}}aria-current="page"{{end}}>All <span>{{.Counts.All}}</span></a>
 </nav>
 {{end}}

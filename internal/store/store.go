@@ -102,6 +102,8 @@ var migrations = []string{
 		item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
 		text TEXT NOT NULL, fetched INTEGER NOT NULL
 	 );`,
+	`ALTER TABLE items RENAME COLUMN saved TO starred;
+	 ALTER TABLE items RENAME COLUMN saved_changed TO starred_changed;`,
 }
 
 const (
@@ -153,7 +155,7 @@ type Item struct {
 	Status     string
 	Reason     string
 	Read       bool
-	Saved      bool
+	Starred    bool
 	Cursor     Cursor
 	DupTitle   string // title of the item this one duplicates
 	DupFeed    string
@@ -605,11 +607,11 @@ func (s *Store) DeleteRule(ctx context.Context, id int64) error {
 	})
 }
 
-// Prune deletes unsaved items last seen before cutoff. Items in a feed's latest
+// Prune deletes unstarred items last seen before cutoff. Items in a feed's latest
 // snapshot stay whatever their age, or they would come back as new.
 func (s *Store) Prune(ctx context.Context, cutoff time.Time) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM items WHERE NOT saved AND last_seen < ? AND last_seen <
+		_, err := tx.ExecContext(ctx, `DELETE FROM items WHERE NOT starred AND last_seen < ? AND last_seen <
 			(SELECT MAX(latest.last_seen) FROM items latest WHERE latest.feed_id = items.feed_id)`, cutoff.Unix())
 		return err
 	})

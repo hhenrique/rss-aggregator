@@ -9,9 +9,9 @@ import (
 
 // Views of the kept items.
 const (
-	Unread = "unread"
-	Saved  = "saved"
-	All    = "all"
+	Unread  = "unread"
+	Starred = "starred"
+	All     = "all"
 )
 
 // Cursor is a position in a list ordered newest first.
@@ -27,7 +27,7 @@ type Query struct {
 }
 
 const itemColumns = `SELECT i.id, i.feed_id, f.url, COALESCE(NULLIF(f.title, ''), f.url), i.guid, i.url, i.title, i.author,
-	i.content, i.categories, i.published, i.updated, i.status, i.reason, i.read_at > 0, i.saved, i.sort_at,
+	i.content, i.categories, i.published, i.updated, i.status, i.reason, i.read_at > 0, i.starred, i.sort_at,
 	COALESCE(o.title, ''), COALESCE(NULLIF(g.title, ''), g.url, '')
 	FROM items i JOIN feeds f ON f.id = i.feed_id
 	LEFT JOIN items o ON o.id = i.dup_of LEFT JOIN feeds g ON g.id = o.feed_id `
@@ -35,7 +35,7 @@ const itemColumns = `SELECT i.id, i.feed_id, f.url, COALESCE(NULLIF(f.title, '')
 // Items lists items, newest first.
 func (s *Store) Items(ctx context.Context, q Query) ([]Item, error) {
 	return s.items(ctx, itemColumns+`WHERE (?1 = '' OR i.status = ?1) AND (?2 = 0 OR i.feed_id = ?2)
-		AND (?3 <> 'unread' OR i.read_at = 0) AND (?3 <> 'saved' OR i.saved)
+		AND (?3 <> 'unread' OR i.read_at = 0) AND (?3 <> 'starred' OR i.starred)
 		AND (?5 = 0 OR (i.sort_at, i.id) < (?4, ?5))
 		ORDER BY i.sort_at DESC, i.id DESC LIMIT ?6`, q.Status, q.FeedID, q.View, q.Before.SortAt, q.Before.ID, q.Limit)
 }
@@ -65,7 +65,7 @@ func (s *Store) items(ctx context.Context, query string, args ...any) ([]Item, e
 		var categories string
 		var published, updated int64
 		if err := rows.Scan(&it.ID, &it.FeedID, &it.FeedURL, &it.FeedTitle, &it.GUID, &it.URL, &it.Title, &it.Author, &it.Content,
-			&categories, &published, &updated, &it.Status, &it.Reason, &it.Read, &it.Saved, &it.Cursor.SortAt, &it.DupTitle, &it.DupFeed); err != nil {
+			&categories, &published, &updated, &it.Status, &it.Reason, &it.Read, &it.Starred, &it.Cursor.SortAt, &it.DupTitle, &it.DupFeed); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(categories), &it.Categories); err != nil {
@@ -80,18 +80,18 @@ func (s *Store) items(ctx context.Context, query string, args ...any) ([]Item, e
 
 // Counts are totals for the tabs. Kept items are counted by story.
 type Counts struct {
-	Unread, Saved, All, Filtered, Duplicate int
-	MaxID                                   int64 // the newest item there is
+	Unread, Starred, All, Filtered, Duplicate int
+	MaxID                                     int64 // the newest item there is
 }
 
 // Counts counts items of one feed, or of all if feedID is 0.
 func (s *Store) Counts(ctx context.Context, feedID int64) (Counts, error) {
 	var c Counts
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT CASE WHEN i.status = 'kept' AND i.read_at = 0 THEN `+storyKey+` END),
-		COUNT(DISTINCT CASE WHEN i.status = 'kept' AND i.saved THEN `+storyKey+` END),
+		COUNT(DISTINCT CASE WHEN i.status = 'kept' AND i.starred THEN `+storyKey+` END),
 		COUNT(DISTINCT CASE WHEN i.status = 'kept' THEN `+storyKey+` END),
 		COUNT(CASE WHEN i.status = 'filtered' THEN 1 END), COUNT(CASE WHEN i.status = 'duplicate' THEN 1 END), COALESCE(MAX(i.id), 0)
-		FROM items i WHERE ?1 = 0 OR i.feed_id = ?1`, feedID).Scan(&c.Unread, &c.Saved, &c.All, &c.Filtered, &c.Duplicate, &c.MaxID)
+		FROM items i WHERE ?1 = 0 OR i.feed_id = ?1`, feedID).Scan(&c.Unread, &c.Starred, &c.All, &c.Filtered, &c.Duplicate, &c.MaxID)
 	return c, err
 }
 
@@ -125,9 +125,9 @@ func (s *Store) MarkUnread(ctx context.Context, at time.Time, id int64) error {
 	return s.exec(ctx, `UPDATE items SET read_at = 0, read_changed = ?2 WHERE `+sameStory+` AND read_changed <= ?2`, id, at.UnixMilli())
 }
 
-// SetSaved saves or unsaves the whole story of an item.
-func (s *Store) SetSaved(ctx context.Context, at time.Time, id int64, saved bool) error {
-	return s.exec(ctx, `UPDATE items SET saved = ?2, saved_changed = ?3 WHERE `+sameStory+` AND saved_changed <= ?3`, id, saved, at.UnixMilli())
+// SetStarred stars or unstars the whole story of an item.
+func (s *Store) SetStarred(ctx context.Context, at time.Time, id int64, starred bool) error {
+	return s.exec(ctx, `UPDATE items SET starred = ?2, starred_changed = ?3 WHERE `+sameStory+` AND starred_changed <= ?3`, id, starred, at.UnixMilli())
 }
 
 // MarkAllRead marks kept items up to maxID as read. Items that arrived after

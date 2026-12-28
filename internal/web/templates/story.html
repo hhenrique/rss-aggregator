@@ -1,6 +1,6 @@
 {{/* A story in a list. Its body is loaded when it is opened, by app.js. */}}
 {{define "row"}}
-<details class="item{{if and (eq .Status "kept") (anyUnread .)}} unread{{end}}" data-story="/items/{{.ID}}">
+<details class="item{{if and (eq .Status "kept") (anyUnread .)}} unread{{end}}" data-story="/items/{{.ID}}" data-ids="{{storyIDs .}}">
 {{template "summary" .}}
 <div class="open"><p class="muted">Loading…</p></div>
 </details>
@@ -9,7 +9,8 @@
 {{define "summary"}}
 <summary class="row">
 <strong>{{or .Title "(untitled)"}}</strong>
-<span class="muted">{{if .Others}}<b>{{len .Others | inc}} articles</b> · {{end}}{{sources .}} · {{ago .Published}}<span data-saved {{if not (anySaved .)}}hidden{{end}}> · Saved</span></span>
+<span class="muted">{{if .Others}}<b>{{len .Others | inc}} articles</b> · {{end}}{{sources .}} · {{ago .Published}}</span>
+<span class="star" data-starred role="img" aria-label="Starred" {{if not (anyStarred .)}}hidden{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4-5.7-3.1-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></span>
 {{if .Reason}}<span class="muted">{{.Reason}}</span>{{end}}
 {{if .DupTitle}}<span class="muted">Same as “{{.DupTitle}}” in {{.DupFeed}}</span>{{end}}
 </summary>
@@ -55,7 +56,7 @@
 {{end}}
 <div class="tools">
 {{if eq .Status "kept"}}
-<button type="button" data-act="saved" aria-pressed="{{anySaved .}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>{{if anySaved .}}Saved{{else}}Save{{end}}</span></button>
+<button type="button" data-act="starred" aria-pressed="{{anyStarred .}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4-5.7-3.1-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg><span>{{if anyStarred .}}Starred{{else}}Star{{end}}</span></button>
 <button type="button" data-act="unread"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>Mark unread</button>
 {{end}}
 <button type="button" data-act="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>Close</button>

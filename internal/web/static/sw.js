@@ -102,7 +102,7 @@ async function download(withPhotos) {
 		pages.set(next, page)
 		next = find(page, /href="(\/\?view=unread&(?:amp;)?before=[^"]+)"/g)[0]
 	}
-	await each([...find(pages.get('/'), /href="(\/\?feed=\d+)"/g), '/?view=saved', '/?view=all'],
+	await each([...find(pages.get('/'), /href="(\/\?feed=\d+)"/g), '/?view=starred', '/?view=all'],
 		async address => pages.set(address, await text(address)))
 
 	const all = [...pages.values()].join('')

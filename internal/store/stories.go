@@ -67,7 +67,7 @@ func storyDocs(ctx context.Context, tx *sql.Tx, since time.Time) ([]story.Doc, e
 const stories = `WITH matching AS (
 		SELECT i.id, i.sort_at, ROW_NUMBER() OVER (PARTITION BY ` + storyKey + ` ORDER BY i.sort_at DESC, i.id DESC) AS place
 		FROM items i WHERE i.status = 'kept' AND (?1 = 0 OR i.feed_id = ?1)
-			AND (?2 <> 'unread' OR i.read_at = 0) AND (?2 <> 'saved' OR i.saved)
+			AND (?2 <> 'unread' OR i.read_at = 0) AND (?2 <> 'starred' OR i.starred)
 	), stories AS (SELECT id, sort_at FROM matching WHERE place = 1) `
 
 // Stories lists stories, newest first. Each is represented by its newest item

@@ -38,7 +38,7 @@ var pages = func() map[string]*template.Template {
 		"inc":           func(n int) int { return n + 1 },
 		"sources":       sources,
 		"anyUnread":     anyUnread,
-		"anySaved":      anySaved,
+		"anyStarred":    anyStarred,
 		"storyIDs":      storyIDs,
 		"summaryHTML":   summaryHTML,
 		"scriptVersion": func() string { return scriptVersion },
@@ -133,7 +133,7 @@ func (srv *server) handler() http.Handler {
 	mux.HandleFunc("POST /check", srv.check)
 	mux.HandleFunc("POST /read", srv.markRead)
 	mux.HandleFunc("POST /items/{id}/unread", srv.markUnread)
-	mux.HandleFunc("POST /items/{id}/saved", srv.save)
+	mux.HandleFunc("POST /items/{id}/starred", srv.star)
 	mux.HandleFunc("POST /items/{id}/split", srv.split)
 	mux.HandleFunc("POST /items/{id}/summary", srv.summarize)
 	mux.HandleFunc("POST /items/{id}/share", srv.share)

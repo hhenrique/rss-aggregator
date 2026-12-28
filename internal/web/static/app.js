@@ -43,13 +43,49 @@ function showUnread(res) {
 	document.querySelectorAll('.bar [data-feed]').forEach(a => a.classList.toggle('new', ids.includes(a.dataset.feed)))
 }
 
-function showSaved(story, saved) {
-	const mark = story.querySelector('[data-saved]')
-	if (mark) mark.hidden = !saved
-	const button = story.querySelector('[data-act=saved]')
+// count changes a number at the end of the list by one story.
+function count(name, up) {
+	const el = document.querySelector(`[data-count=${name}]`)
+	if (el) el.textContent = Math.max(0, Number(el.textContent) + (up ? 1 : -1))
+}
+
+function showRead(story, read) {
+	if (story.classList.contains('unread') === !read) return
+	story.classList.toggle('unread', !read)
+	count('unread', !read)
+}
+
+// Which stories were counted as starred. Their rows cannot tell: opening a story
+// replaces its row, maybe with an offline copy from before it was starred.
+const countedStarred = new WeakMap()
+
+function showStarred(story, starred) {
+	const mark = story.querySelector('[data-starred]')
+	if (starred !== (countedStarred.get(story) ?? !mark?.hidden)) count('starred', starred)
+	countedStarred.set(story, starred)
+	if (mark) mark.hidden = !starred
+	const button = story.querySelector('[data-act=starred]')
 	if (!button) return
-	button.setAttribute('aria-pressed', saved)
-	button.querySelector('span').textContent = saved ? 'Saved' : 'Save'
+	button.setAttribute('aria-pressed', starred)
+	button.querySelector('span').textContent = starred ? 'Starred' : 'Star'
+}
+
+// itemIDs lists the items of a story that the user has seen.
+function itemIDs(story) {
+	const {ids} = story.querySelector(':scope > .open').dataset
+	return (ids || story.dataset.ids || storyID(story)).split(',')
+}
+
+function setStarred(story, starred) {
+	showStarred(story, starred)
+	act(story.dataset.story + '/starred', itemIDs(story), {starred}, {value: starred ? 1 : 0})
+}
+
+function setRead(story, read) {
+	const ids = itemIDs(story)
+	showRead(story, read)
+	if (read) act('/read', ids, {read}, {ids})
+	else act(story.dataset.story + '/unread', ids, {read})
 }
 
 // localState sums up the logged actions the page does not show yet: all of
@@ -67,11 +103,11 @@ const storyID = story => story.dataset.story.split('/').pop()
 async function showLocalState() {
 	const state = await localState('offline' in root.dataset)
 	for (const story of document.querySelectorAll('[data-story]')) {
-		const {read, saved} = state[storyID(story)] || {}
-		if (saved !== undefined) showSaved(story, saved)
+		const {read, starred} = state[storyID(story)] || {}
+		if (starred !== undefined) showStarred(story, starred)
 		if (read !== undefined && !story.open) {
+			showRead(story, read)
 			if (read && main.dataset.view === 'unread') story.remove()
-			else story.classList.toggle('unread', !read)
 		}
 	}
 }
@@ -86,8 +122,8 @@ async function fill(story, text, offline) {
 	const open = fresh.content.querySelector('.open')
 	story.querySelector(':scope > summary').replaceWith(fresh.content.querySelector('summary'))
 	story.querySelector(':scope > .open').replaceWith(open)
-	const {saved} = (await localState(offline))[storyID(story)] || {}
-	if (saved !== undefined) showSaved(story, saved)
+	const {starred} = (await localState(offline))[storyID(story)] || {}
+	if (starred !== undefined) showStarred(story, starred)
 	return open.dataset.ids.split(',')
 }
 
@@ -144,7 +180,7 @@ async function load(story) {
 		if (!res.ok) throw new Error('status ' + res.status)
 		const ids = await fill(story, await res.text(), res.headers.has('X-Offline'))
 		if (story.classList.contains('unread')) {
-			story.classList.remove('unread')
+			showRead(story, true)
 			await act('/read', ids, {read: true}, {ids})
 		}
 	} catch {
@@ -168,16 +204,12 @@ document.addEventListener('click', e => {
 	const button = e.target.closest('[data-act]')
 	if (button) {
 		const story = button.closest('[data-story]')
-		const ids = story.querySelector(':scope > .open').dataset.ids.split(',')
-		if (button.dataset.act === 'saved') {
-			const saved = button.getAttribute('aria-pressed') !== 'true'
-			showSaved(story, saved)
-			act(story.dataset.story + '/saved', ids, {saved}, {value: saved ? 1 : 0})
+		if (button.dataset.act === 'starred') {
+			setStarred(story, button.getAttribute('aria-pressed') !== 'true')
 		} else if (button.dataset.act === 'summary') {
 			summarize(story, button)
 		} else if (button.dataset.act === 'unread') {
-			story.classList.add('unread')
-			act(story.dataset.story + '/unread', ids, {read: false})
+			setRead(story, false)
 			close(story)
 		} else {
 			close(story)
@@ -344,6 +376,78 @@ if (offline) {
 	offline.querySelector('button').addEventListener('click', () => download(true))
 }
 
+// --- Swiping stories ---
+
+// Left switches between read and unread, right between starred and not.
+let swiping = null // the story being swiped
+if (main.dataset.view) {
+	const FAR = 80 // px to swipe
+	const EDGE = 24 // px at the sides, where iOS has its own gestures
+	let row = null, start, x, swiped = 0
+
+	const isStarred = story => !story.querySelector('[data-starred]').hidden
+	const label = (side, text) => {
+		const el = document.createElement('span')
+		el.className = 'swipe ' + side
+		el.setAttribute('aria-hidden', 'true')
+		el.textContent = text
+		row.append(el)
+	}
+	const move = () => {
+		// Beyond the point where it counts, the row follows more slowly.
+		const far = Math.abs(x) - FAR
+		row.style.transform = `translateX(${far > 0 ? Math.sign(x) * (FAR + far / 3) : x}px)`
+		row.querySelectorAll('.swipe').forEach(el => el.classList.toggle('ready', far >= 0))
+	}
+	const end = act => {
+		if (swiping) {
+			const story = swiping, moved = row
+			swiped = Date.now()
+			if (act && x <= -FAR) setRead(story, story.classList.contains('unread'))
+			if (act && x >= FAR) setStarred(story, !isStarred(story))
+			moved.classList.add('back')
+			moved.style.transform = ''
+			setTimeout(() => {
+				if (row === moved) return // swiped again already
+				moved.classList.remove('back')
+				moved.querySelectorAll('.swipe').forEach(el => el.remove())
+			}, 200)
+		}
+		swiping = row = null
+	}
+
+	addEventListener('touchstart', e => {
+		end(false)
+		const {clientX, clientY} = e.touches[0]
+		const target = e.target.closest('[data-story] > summary')
+		if (!target || e.touches.length > 1 || clientX < EDGE || clientX > innerWidth - EDGE) return
+		row = target
+		start = {x: clientX, y: clientY}
+	}, {passive: true})
+	addEventListener('touchmove', e => {
+		if (!row) return
+		if (e.touches.length > 1) return end(false)
+		x = e.touches[0].clientX - start.x
+		if (!swiping) {
+			const y = Math.abs(e.touches[0].clientY - start.y)
+			if (Math.max(Math.abs(x), y) < 10) return // not clear yet
+			if (Math.abs(x) < y * 1.5) return end(false) // scrolling
+			swiping = row.parentElement
+			row.classList.remove('back')
+			row.querySelectorAll('.swipe').forEach(el => el.remove())
+			label('right', isStarred(swiping) ? 'Unstar' : 'Star')
+			label('left', swiping.classList.contains('unread') ? 'Read' : 'Unread')
+		}
+		move()
+	}, {passive: true})
+	addEventListener('touchend', () => end(true))
+	addEventListener('touchcancel', () => end(false))
+	// A swipe must not also open the story.
+	addEventListener('click', e => {
+		if (Date.now() - swiped < 300 && e.target.closest('[data-story] > summary')) e.preventDefault()
+	}, true)
+}
+
 // --- Refreshing the list ---
 
 if (main.dataset.view) {
@@ -399,7 +503,7 @@ if (main.dataset.view) {
 			if (!start) return
 			const x = e.touches[0].clientX - start.x, y = e.touches[0].clientY - start.y
 			// Scrolling down, swiping sideways and pinching are something else.
-			if (e.touches.length > 1 || scrollY > 0 || (!pulled && Math.abs(x) > Math.abs(y))) {
+			if (swiping || e.touches.length > 1 || scrollY > 0 || (!pulled && Math.abs(x) > Math.abs(y))) {
 				if (pulled) place(0)
 				pill.classList.remove('pulling')
 				start = null
@@ -424,7 +528,7 @@ if (main.dataset.view) {
 	// Coming back to the app: offer new stories, but leave the list alone.
 	const {view, feed, newest} = main.dataset
 	const lookForNews = async () => {
-		if (busy || view === 'saved' || new URLSearchParams(location.search).has('before')) return
+		if (busy || view === 'starred' || new URLSearchParams(location.search).has('before')) return
 		try {
 			const res = await fetch(`/news?after=${newest}&feed=${feed}`)
 			if (!res.ok || res.redirected) return
