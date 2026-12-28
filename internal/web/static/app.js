@@ -230,10 +230,17 @@ const askChatGPT = id => 'https://chatgpt.com/?q=' + encodeURIComponent(`Open ${
 	+ 'If there are several articles, say how they differ. Use only what the page says, and tell me if you cannot open it.')
 
 // iOS opens links to ChatGPT in its app, which keeps every request in the
-// history. This form of the address goes to Safari instead. Apple does not
-// document it, so if nothing happens, the next tap uses the normal link.
+// history. These forms of the address go to a browser instead. Firefox Focus
+// comes first: in Safari, ChatGPT can show an earlier story again. If nothing
+// happens, as without Focus, the next tap uses the next form. Apple does not
+// document the one for Safari, so the normal link comes last.
+const browsers = [
+	address => 'firefox-focus://open-url?url=' + encodeURIComponent(address),
+	address => 'x-safari-' + address,
+]
+let browser = 0
+let stopWatching = () => {}
 const iOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-let safariFails = false
 document.addEventListener('click', e => {
 	const link = e.target.closest('a.ask')
 	if (!link) return
@@ -245,16 +252,22 @@ document.addEventListener('click', e => {
 	}).catch(() => {})
 	link.href = address
 	link.target = '_blank'
-	if (!iOS || safariFails) return
-	link.href = 'x-safari-' + address
+	stopWatching()
+	const used = browser
+	if (!iOS || used === browsers.length) return
+	link.href = browsers[used](address)
 	link.removeAttribute('target')
-	let left = false
-	const leave = () => { left = true }
-	document.addEventListener('visibilitychange', leave, {once: true})
-	setTimeout(() => {
+	const timer = setTimeout(() => { browser = used + 1 }, 2000)
+	// Leaving late still counts: iOS may ask first whether to open the browser.
+	const leave = () => {
+		stopWatching()
+		browser = used
+	}
+	stopWatching = () => {
+		clearTimeout(timer)
 		document.removeEventListener('visibilitychange', leave)
-		if (!left) safariFails = true
-	}, 2000)
+	}
+	document.addEventListener('visibilitychange', leave)
 })
 
 // --- Forms ---

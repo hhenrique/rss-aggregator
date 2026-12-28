@@ -92,8 +92,9 @@ name for the bar and moved left or right.
 With `RSS_AI=chatgpt`, Summarize opens ChatGPT and asks it to summarize a page of this app, `/summarize/` and the story's
 number. It needs no key and works without logging in. The page has the full text of the story, downloaded from the
 websites. **Anyone can open it without a password**, but only for the story you tapped last, and for an hour. The summary
-stays in ChatGPT. On an iPhone it opens in Safari rather than in the ChatGPT app, to keep the requests out of the app's
-history.
+stays in ChatGPT. On an iPhone it opens in [Firefox Focus](https://www.firefox.com/browsers/mobile/focus/) rather than
+in the ChatGPT app, to keep the requests out of the app's history. Without Focus, iOS may show an error; the next tap uses
+Safari, where ChatGPT may show an earlier story again.
 
 With `openai` or `anthropic`, the summary appears in the story. The server sends the articles to the provider, and
 nothing else. A summary names the outlets it was written from. Outlets that could not be read are listed too, and if
